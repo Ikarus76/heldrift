@@ -1,0 +1,42 @@
+{
+  "name": "helios-drift",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "HELIOS DRIFT – asynchronous 3D sci-fi strategy game (MVP)",
+  "scripts": {
+    "dev": "concurrently -k -n web,api -c cyan,yellow \"npm:dev:web\" \"npm:dev:server\"",
+    "dev:web": "vite",
+    "dev:server": "tsx watch server/index.ts",
+    "server": "tsx server/index.ts",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "sim:check": "tsx scripts/simulationCheck.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.2.2",
+    "fastify": "5.12.8",
+    "postprocessing": "6.39.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "concurrently": "10.0.7",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

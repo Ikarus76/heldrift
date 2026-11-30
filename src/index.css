@@ -1,0 +1,82 @@
+@import 'tailwindcss';
+
+/* HUD design tokens: dark space tones with cyan / amber accents. */
+@theme {
+  --color-space-950: #03050a;
+  --color-space-900: #070b14;
+  --color-space-800: #0d1422;
+  --color-accent-cyan: #3ee8ff;
+  --color-accent-amber: #ffb547;
+  --color-accent-red: #ff5470;
+  --color-accent-green: #5dffa8;
+
+  --font-display: 'Orbitron', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background: var(--color-space-950);
+    color: #d7e6f5;
+    font-family: var(--font-display);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+}
+
+@layer components {
+  /* Glassmorphism panel used by all HUD windows. */
+  .glass-panel {
+    background: linear-gradient(160deg, rgb(13 20 34 / 0.72), rgb(7 11 20 / 0.55));
+    border: 1px solid rgb(62 232 255 / 0.18);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.4),
+      0 8px 32px rgb(0 0 0 / 0.45),
+      inset 0 1px 0 rgb(255 255 255 / 0.04);
+    backdrop-filter: blur(12px) saturate(140%);
+    border-radius: 0.75rem;
+  }
+
+  .hud-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgb(62 232 255 / 0.7);
+  }
+
+  .hud-kbd {
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    padding: 0 0.3rem;
+    border-radius: 0.2rem;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    color: rgb(148 163 184);
+  }
+
+  .hud-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(62 232 255 / 0.25) transparent;
+  }
+
+  .hud-toast {
+    animation: hud-toast-in 220ms ease-out;
+  }
+}
+
+@keyframes hud-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

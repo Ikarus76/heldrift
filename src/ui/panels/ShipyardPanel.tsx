@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import {
+  MAX_SHIPS_PER_ORDER,
+  SHIPS,
+  SHIP_TYPES,
+  createShipCounts,
+  getShipJobProgress,
+  getShipOrderBlocker,
+  getShipOrderCost,
+  hasShipyard,
+  type ShipCounts,
+  type ShipType,
+} from '../../simulation/index.ts';
+import { useGameStore } from '../../store/gameStore.ts';
+import { t } from '../../i18n/index.ts';
+import { errorMessage, shipDescription, shipName } from '../../i18n/names.ts';
+import { formatDuration } from '../../utils/format.ts';
+import { HudButton, Stepper } from '../components/HudButton.tsx';
+import { Panel, SectionTitle, StatRow } from '../components/Panel.tsx';
+import { ProgressBar } from '../components/ProgressBar.tsx';
+import { CostList } from '../components/ResourceIcon.tsx';
+import { notifyCommandError } from '../uiHelpers.ts';
+
+/** Ship production: order ships, watch the slipway queue and the hangar. */
+export function ShipyardPanel() {
+  const game = useGameStore((s) => s.game);
+  const buildShips = useGameStore((s) => s.buildShips);
+  const [amounts, setAmounts] = useState<ShipCounts>(() => createShipCounts({ scout: 1, freighter: 1, corvette: 1 }));
+
+  if (!hasShipyard(game)) {
+    return (
+      <Panel title={t('shipyard.title')}>
+        <p className="py-4 text-center text-xs text-slate-400">{t('shipyard.locked')}</p>
+      </Panel>
+    );
+  }
+
+  const order = (type: ShipType) => {
+    const error = buildShips(type, amounts[type]);
+    if (error) notifyCommandError(error);
+  };
+
+  return (
+    <Panel
+      title={t('shipyard.title')}
+      className="max-h-[40vh]"
+      actions={
+        <span className="font-mono text-[10px] text-slate-400">
+          {t('shipyard.hangar')}: {SHIP_TYPES.map((type) => `${game.hangar[type]} ${shipName(type)}`).join(' · ')}
+        </span>
+      }
+    >
+      <SectionTitle>{t('shipyard.queue')}</SectionTitle>
+      {game.shipyardQueue.length === 0 ? (
+        <p className="text-xs text-slate-500">{t('shipyard.queueEmpty')}</p>
+      ) : (
+        <ul className="space-y-2">
+          {game.shipyardQueue.map((job, index) => (
+            <li key={job.id} className="text-xs">
+              <div className="mb-1 flex justify-between">
+                <span className={index === 0 ? 'text-accent-cyan' : 'text-slate-400'}>
+                  {shipName(job.shipType)} ×{job.remaining}
+                </span>
+                <span className="font-mono text-slate-400">
+                  {index === 0
+                    ? formatDuration(job.durationPerShip * (1 - getShipJobProgress(job, game.simTime)))
+                    : t('build.queued')}
+                </span>
+              </div>
+              <ProgressBar value={getShipJobProgress(job, game.simTime)} tone={index === 0 ? 'cyan' : 'amber'} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <SectionTitle>{t('shipyard.title')}</SectionTitle>
+      <div className="grid grid-cols-3 gap-2">
+        {SHIP_TYPES.map((type) => {
+          const ship = SHIPS[type];
+          const count = amounts[type];
+          const blocker = getShipOrderBlocker(game, type, count);
+          return (
+            <div key={type} className="flex flex-col gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] p-2.5">
+              <span className="text-xs font-semibold tracking-wider text-slate-100">{shipName(type)}</span>
+              <p className="text-[11px] leading-snug text-slate-400">{shipDescription(type)}</p>
+              <div>
+                <StatRow label={t('stat.speed')} value={t('units.speed', { value: ship.speed })} />
+                <StatRow label={t('stat.cargo')} value={ship.cargoCapacity} />
+                <StatRow label={t('stat.fuel')} value={ship.fuelPerDistance} />
+                <StatRow label={t('stat.attack')} value={ship.attack} />
+                <StatRow label={t('stat.buildTime')} value={formatDuration(ship.buildTime)} />
+              </div>
+              <CostList cost={getShipOrderCost(type, count)} available={game.resources} />
+              <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                <Stepper
+                  value={count}
+                  min={1}
+                  max={MAX_SHIPS_PER_ORDER}
+                  onChange={(value) => setAmounts((prev) => ({ ...prev, [type]: value }))}
+                />
+                <HudButton size="sm" disabled={blocker !== null} title={blocker ? errorMessage(blocker) : undefined} onClick={() => order(type)}>
+                  {t('shipyard.build', { count })}
+                </HudButton>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
