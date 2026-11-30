@@ -10,7 +10,8 @@ import { ResourceIcon } from './components/ResourceIcon.tsx';
 export function ResourceBar() {
   const resources = useGameStore((s) => s.game.resources);
   const modules = useGameStore((s) => s.game.modules);
-  const report = useMemo(() => getProductionReport(modules), [modules]);
+  const research = useGameStore((s) => s.game.research);
+  const report = useMemo(() => getProductionReport(modules, research), [modules, research]);
   const { energy } = report;
   const shortage = energy.efficiency < 1;
 

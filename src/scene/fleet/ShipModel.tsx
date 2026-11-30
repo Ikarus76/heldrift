@@ -52,5 +52,44 @@ export function ShipModel({ type, engineMaterial }: { type: ShipType; engineMate
           </mesh>
         </group>
       );
+    case 'frigate':
+      return (
+        <group>
+          {/* Main armoured spine */}
+          <mesh material={M.hullDark}>
+            <boxGeometry args={[0.28, 0.2, 0.92]} />
+          </mesh>
+          {/* Twin forward plasma prongs */}
+          {[-0.12, 0.12].map((x) => (
+            <mesh key={`prong-${x}`} position={[x, -0.02, 0.55]} material={M.hull}>
+              <boxGeometry args={[0.08, 0.1, 0.34]} />
+            </mesh>
+          ))}
+          {/* Elevated command bridge */}
+          <mesh position={[0, 0.16, -0.08]} material={M.hull}>
+            <boxGeometry args={[0.18, 0.12, 0.28]} />
+          </mesh>
+          <mesh position={[0, 0.19, 0.07]} material={M.glowCyan}>
+            <boxGeometry args={[0.12, 0.03, 0.03]} />
+          </mesh>
+          {/* Broadside weapon sponsons */}
+          {[-0.26, 0.26].map((x) => (
+            <group key={`pod-${x}`} position={[x, 0, 0.05]}>
+              <mesh material={M.hullAccent}>
+                <boxGeometry args={[0.24, 0.08, 0.36]} />
+              </mesh>
+              <mesh position={[0, 0, 0.2]} material={M.glowViolet}>
+                <octahedronGeometry args={[0.04, 0]} />
+              </mesh>
+            </group>
+          ))}
+          {/* Twin heavy thrusters */}
+          {[-0.1, 0.1].map((x) => (
+            <mesh key={`eng-${x}`} position={[x, 0, -0.5]} material={engineMaterial}>
+              <octahedronGeometry args={[0.09, 0]} />
+            </mesh>
+          ))}
+        </group>
+      );
   }
 }

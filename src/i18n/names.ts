@@ -1,4 +1,13 @@
-import type { BodyId, CommandError, MissionType, ModuleType, ResourceType, ShipType } from '../simulation/index.ts';
+import type {
+  BattleOutcome,
+  BodyId,
+  CommandError,
+  MissionType,
+  ModuleType,
+  ResourceType,
+  ShipType,
+  TechId,
+} from '../simulation/index.ts';
 import { t } from './index.ts';
 
 /** Typed helpers for dynamic keys: the compiler verifies every id has a translation. */
@@ -12,8 +21,14 @@ export const moduleDescription = (type: ModuleType): string => t(`module.${type}
 export const shipName = (type: ShipType): string => t(`ship.${type}.name` as const);
 export const shipDescription = (type: ShipType): string => t(`ship.${type}.description` as const);
 
+export const techName = (id: TechId): string => t(`tech.${id}.name` as const);
+export const techDescription = (id: TechId): string => t(`tech.${id}.description` as const);
+export const techEffect = (id: TechId): string => t(`tech.${id}.effect` as const);
+
 export const missionName = (type: MissionType): string => t(`mission.${type}.name` as const);
 export const missionDescription = (type: MissionType): string => t(`mission.${type}.description` as const);
+
+export const outcomeName = (outcome: BattleOutcome): string => t(`battle.outcome.${outcome}` as const);
 
 export const resourceName = (type: ResourceType): string => t(`resource.${type}` as const);
 export const errorMessage = (error: CommandError): string => t(`error.${error}` as const);

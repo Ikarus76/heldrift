@@ -1,17 +1,19 @@
+import { maybeLaunchRaid, rebuildOutpost, resolveHostileRaidArrival } from './combat.ts';
 import { MAX_EVENTS_PER_ADVANCE } from './constants.ts';
 import { completeActiveConstruction, getConstructionEndTime } from './construction.ts';
 import { getProductionReport } from './economy.ts';
 import { handleFleetArrival } from './fleets.ts';
+import { completeActiveResearch, getResearchEndTime } from './research.ts';
 import { addResources } from './resources.ts';
 import { completeNextShip, getShipJobNextCompletion } from './shipyard.ts';
-import type { GameState, SimSeconds } from './types.ts';
+import { BODY_IDS, type GameState, type SimSeconds } from './types.ts';
 
 interface ScheduledEvent {
   time: SimSeconds;
   apply: (state: GameState) => GameState;
 }
 
-/** Earliest pending event (construction, ship completion or fleet arrival). */
+/** Earliest pending event across construction, shipyard, research, fleets, outposts & raids. */
 function findNextEvent(state: GameState): ScheduledEvent | null {
   const candidates: ScheduledEvent[] = [];
 
@@ -23,9 +25,26 @@ function findNextEvent(state: GameState): ScheduledEvent | null {
   const shipEnd = shipJob ? getShipJobNextCompletion(shipJob) : null;
   if (shipEnd !== null) candidates.push({ time: shipEnd, apply: completeNextShip });
 
+  if (state.researchQueue !== null) {
+    candidates.push({ time: getResearchEndTime(state.researchQueue), apply: completeActiveResearch });
+  }
+
   for (const fleet of state.fleets) {
     candidates.push({ time: fleet.arrivalTime, apply: (s) => handleFleetArrival(s, fleet.id) });
   }
+
+  for (const raid of state.hostileFleets) {
+    candidates.push({ time: raid.arrivalTime, apply: (s) => resolveHostileRaidArrival(s, raid.id) });
+  }
+
+  for (const bodyId of BODY_IDS) {
+    const outpost = state.outposts[bodyId];
+    if (outpost && outpost.rebuildAt !== null) {
+      candidates.push({ time: outpost.rebuildAt, apply: (s) => rebuildOutpost(s, bodyId) });
+    }
+  }
+
+  candidates.push({ time: state.nextRaidAt, apply: maybeLaunchRaid });
 
   return candidates.reduce<ScheduledEvent | null>(
     (best, candidate) => (best === null || candidate.time < best.time ? candidate : best),
@@ -35,7 +54,7 @@ function findNextEvent(state: GameState): ScheduledEvent | null {
 
 function accumulateResources(state: GameState, dt: SimSeconds): GameState {
   if (dt <= 0) return state;
-  const { rates } = getProductionReport(state.modules);
+  const { rates } = getProductionReport(state.modules, state.research);
   return { ...state, resources: addResources(state.resources, rates, dt) };
 }
 

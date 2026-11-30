@@ -1,21 +1,23 @@
 import { create } from 'zustand';
 import {
   advance,
+  applyCommand,
   createInitialState,
-  dispatchFleet,
-  queueModule,
-  queueShips,
   type CommandError,
-  type CommandResult,
   type DispatchOrder,
+  type GameCommand,
   type GameState,
   type ModuleType,
   type ShipType,
+  type TechId,
 } from '../simulation/index.ts';
+import { saveLocal, sendRemoteCommand, syncRemoteSession } from './persistence.ts';
 
 export type SaveStatus = 'idle' | 'saving' | 'remote' | 'local' | 'error';
 export const TIME_SCALES = [0, 1, 5, 20] as const;
 export type TimeScale = (typeof TIME_SCALES)[number];
+
+let inFlightCommands = 0;
 
 interface GameStore {
   game: GameState;
@@ -25,10 +27,14 @@ interface GameStore {
   lastTickWall: number;
   saveStatus: SaveStatus;
 
-  hydrate: (game: GameState) => void;
+  hydrate: (game: GameState, saveStatus?: SaveStatus) => void;
+  reconcileServerState: (serverGame: GameState) => void;
   tick: () => void;
+  executeCommand: (command: GameCommand) => CommandError | null;
   buildModule: (type: ModuleType) => CommandError | null;
   buildShips: (type: ShipType, count: number) => CommandError | null;
+  startResearch: (techId: TechId) => CommandError | null;
+  cancelResearch: () => CommandError | null;
   launchFleet: (order: DispatchOrder) => CommandError | null;
   setTimeScale: (scale: TimeScale) => void;
   setSaveStatus: (status: SaveStatus) => void;
@@ -36,16 +42,36 @@ interface GameStore {
 }
 
 /**
- * Client-side owner of the GameState. All mutations go through simulation
- * functions; this store only schedules them and publishes the results.
+ * Client-side owner of GameState. Applies commands optimistically for 0 ms UI
+ * response, then reconciles with the authoritative Fastify server (falling back
+ * seamlessly to localStorage when offline).
  */
 export const useGameStore = create<GameStore>()((set, get) => {
-  /** Bring the state up to "now", then run a pure simulation command. */
-  const runCommand = (command: (state: GameState) => CommandResult): CommandError | null => {
+  const executeCommand = (command: GameCommand): CommandError | null => {
     get().tick();
-    const result = command(get().game);
+    const result = applyCommand(get().game, command);
     if (!result.ok) return result.error;
-    set({ game: result.state });
+
+    const optimistic: GameState = { ...result.state, lastUpdatedAt: Date.now() };
+    set({ game: optimistic, lastTickWall: performance.now(), saveStatus: 'saving' });
+    saveLocal(optimistic);
+
+    inFlightCommands += 1;
+    const scale = get().timeScale;
+    void sendRemoteCommand(command, scale).then((remote) => {
+      inFlightCommands = Math.max(0, inFlightCommands - 1);
+      if (!remote.reachable) {
+        set({ saveStatus: 'local' });
+        return;
+      }
+      if (inFlightCommands === 0 && remote.state) {
+        saveLocal(remote.state);
+        set({ game: remote.state, lastTickWall: performance.now(), saveStatus: 'remote' });
+      } else {
+        set({ saveStatus: 'remote' });
+      }
+    });
+
     return null;
   };
 
@@ -56,7 +82,14 @@ export const useGameStore = create<GameStore>()((set, get) => {
     lastTickWall: performance.now(),
     saveStatus: 'idle',
 
-    hydrate: (game) => set({ game, status: 'ready', lastTickWall: performance.now() }),
+    hydrate: (game, saveStatus = 'idle') =>
+      set({ game, status: 'ready', lastTickWall: performance.now(), saveStatus }),
+
+    reconcileServerState: (serverGame) => {
+      if (inFlightCommands > 0) return;
+      saveLocal(serverGame);
+      set({ game: serverGame, lastTickWall: performance.now(), saveStatus: 'remote' });
+    },
 
     tick: () => {
       const { game, timeScale, lastTickWall, status } = get();
@@ -70,15 +103,22 @@ export const useGameStore = create<GameStore>()((set, get) => {
       set({ game: { ...next, lastUpdatedAt: Date.now() }, lastTickWall: now });
     },
 
-    buildModule: (type) => runCommand((state) => queueModule(state, type)),
-    buildShips: (type, count) => runCommand((state) => queueShips(state, type, count)),
-    launchFleet: (order) => runCommand((state) => dispatchFleet(state, order)),
+    executeCommand,
+    buildModule: (moduleType) => executeCommand({ type: 'buildModule', moduleType }),
+    buildShips: (shipType, count) => executeCommand({ type: 'buildShips', shipType, count }),
+    startResearch: (techId) => executeCommand({ type: 'startResearch', techId }),
+    cancelResearch: () => executeCommand({ type: 'cancelResearch' }),
+    launchFleet: (order) => executeCommand({ type: 'dispatchFleet', order }),
 
     setTimeScale: (scale) => {
       get().tick();
       set({ timeScale: scale });
+      void syncRemoteSession(scale).then((serverState) => {
+        if (serverState) get().reconcileServerState(serverState);
+      });
     },
     setSaveStatus: (saveStatus) => set({ saveStatus }),
-    resetGame: () => set({ game: createInitialState(Date.now()), lastTickWall: performance.now(), timeScale: 1 }),
+    resetGame: () =>
+      set({ game: createInitialState(Date.now()), lastTickWall: performance.now(), timeScale: 1 }),
   };
 });

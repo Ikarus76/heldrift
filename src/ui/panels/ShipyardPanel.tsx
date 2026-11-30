@@ -4,16 +4,20 @@ import {
   SHIPS,
   SHIP_TYPES,
   createShipCounts,
+  getAttackMultiplier,
+  getHullShieldMultiplier,
   getShipJobProgress,
   getShipOrderBlocker,
   getShipOrderCost,
+  getSpeedMultiplier,
   hasShipyard,
+  isShipUnlocked,
   type ShipCounts,
   type ShipType,
 } from '../../simulation/index.ts';
 import { useGameStore } from '../../store/gameStore.ts';
 import { t } from '../../i18n/index.ts';
-import { errorMessage, shipDescription, shipName } from '../../i18n/names.ts';
+import { errorMessage, shipDescription, shipName, techName } from '../../i18n/names.ts';
 import { formatDuration } from '../../utils/format.ts';
 import { HudButton, Stepper } from '../components/HudButton.tsx';
 import { Panel, SectionTitle, StatRow } from '../components/Panel.tsx';
@@ -25,7 +29,9 @@ import { notifyCommandError } from '../uiHelpers.ts';
 export function ShipyardPanel() {
   const game = useGameStore((s) => s.game);
   const buildShips = useGameStore((s) => s.buildShips);
-  const [amounts, setAmounts] = useState<ShipCounts>(() => createShipCounts({ scout: 1, freighter: 1, corvette: 1 }));
+  const [amounts, setAmounts] = useState<ShipCounts>(() =>
+    createShipCounts({ scout: 1, freighter: 1, corvette: 1, frigate: 1 }),
+  );
 
   if (!hasShipyard(game)) {
     return (
@@ -39,6 +45,10 @@ export function ShipyardPanel() {
     const error = buildShips(type, amounts[type]);
     if (error) notifyCommandError(error);
   };
+
+  const atkMult = getAttackMultiplier(game.research);
+  const defMult = getHullShieldMultiplier(game.research);
+  const spdMult = getSpeedMultiplier(game.research);
 
   return (
     <Panel
@@ -74,20 +84,36 @@ export function ShipyardPanel() {
       )}
 
       <SectionTitle>{t('shipyard.title')}</SectionTitle>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {SHIP_TYPES.map((type) => {
           const ship = SHIPS[type];
           const count = amounts[type];
+          const unlocked = isShipUnlocked(game, type);
           const blocker = getShipOrderBlocker(game, type, count);
           return (
-            <div key={type} className="flex flex-col gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] p-2.5">
-              <span className="text-xs font-semibold tracking-wider text-slate-100">{shipName(type)}</span>
+            <div
+              key={type}
+              className={`flex flex-col gap-1.5 rounded-lg border p-2.5 ${
+                unlocked ? 'border-white/8 bg-white/[0.02]' : 'border-white/5 bg-white/[0.01] opacity-75'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold tracking-wider text-slate-100">{shipName(type)}</span>
+                {!unlocked && ship.requiredTech && (
+                  <span className="font-mono text-[10px] text-accent-amber">
+                    🔒 {t('shipyard.techLocked', { tech: techName(ship.requiredTech.techId), level: ship.requiredTech.level })}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] leading-snug text-slate-400">{shipDescription(type)}</p>
               <div>
-                <StatRow label={t('stat.speed')} value={t('units.speed', { value: ship.speed })} />
+                <StatRow label={t('stat.speed')} value={t('units.speed', { value: (ship.speed * spdMult).toFixed(1) })} />
                 <StatRow label={t('stat.cargo')} value={ship.cargoCapacity} />
-                <StatRow label={t('stat.fuel')} value={ship.fuelPerDistance} />
-                <StatRow label={t('stat.attack')} value={ship.attack} />
+                <StatRow label={t('stat.attack')} value={Math.round(ship.attack * atkMult)} />
+                <StatRow
+                  label={t('stat.shield')}
+                  value={`${Math.round(ship.shield * defMult)} / ${Math.round(ship.hull * defMult)}`}
+                />
                 <StatRow label={t('stat.buildTime')} value={formatDuration(ship.buildTime)} />
               </div>
               <CostList cost={getShipOrderCost(type, count)} available={game.resources} />
@@ -98,7 +124,12 @@ export function ShipyardPanel() {
                   max={MAX_SHIPS_PER_ORDER}
                   onChange={(value) => setAmounts((prev) => ({ ...prev, [type]: value }))}
                 />
-                <HudButton size="sm" disabled={blocker !== null} title={blocker ? errorMessage(blocker) : undefined} onClick={() => order(type)}>
+                <HudButton
+                  size="sm"
+                  disabled={blocker !== null}
+                  title={blocker ? errorMessage(blocker) : undefined}
+                  onClick={() => order(type)}
+                >
                   {t('shipyard.build', { count })}
                 </HudButton>
               </div>

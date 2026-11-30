@@ -1,8 +1,10 @@
 import { useGameStore } from '../store/gameStore.ts';
 import { t } from '../i18n/index.ts';
+import { BattleReportModal } from './BattleReportModal.tsx';
 import { CommandDock } from './CommandDock.tsx';
 import { EventLog } from './EventLog.tsx';
 import { PlanetInspector } from './PlanetInspector.tsx';
+import { RaidAlertBanner } from './RaidAlertBanner.tsx';
 import { SystemNavigator } from './SystemNavigator.tsx';
 import { Toasts } from './Toasts.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -20,22 +22,24 @@ export function Hud() {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 p-3 text-sm text-slate-200">
       <TopBar />
+      <RaidAlertBanner />
 
       <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
         <SystemNavigator />
         <PlanetInspector />
       </div>
 
-      <div className="grid grid-cols-[18rem_minmax(0,1fr)_18rem] items-end gap-3">
+      <div className="grid grid-cols-[18rem_minmax(0,1fr)_auto] items-end gap-3">
         <EventLog />
         <CommandDock />
-        <div className="space-y-1 text-right font-mono text-[10px] leading-relaxed text-slate-500">
+        <div className="space-y-1 whitespace-nowrap text-right font-mono text-[10px] leading-relaxed text-slate-500">
           <div>{t('hud.controlsHint')}</div>
           <div>{t('hud.hotkeys')}</div>
         </div>
       </div>
 
       <Toasts />
+      <BattleReportModal />
 
       {status === 'loading' && (
         <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-center gap-4 bg-space-950/90">

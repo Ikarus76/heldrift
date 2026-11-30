@@ -1,13 +1,17 @@
 import type { ResourceAmounts } from './types.ts';
 
 /** Bump when the persisted GameState shape changes incompatibly. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const STATION_SLOT_COUNT = 12;
 export const MAX_CONSTRUCTION_QUEUE = 3;
 export const MAX_SHIPYARD_QUEUE = 5;
 export const MAX_SHIPS_PER_ORDER = 50;
 export const MAX_EVENT_LOG = 40;
+export const MAX_BATTLE_REPORTS = 20;
+
+/** Base concurrent player fleets; increased by Astrocartography. */
+export const BASE_MAX_FLEETS = 2;
 
 /** Each additional module of the same type costs this factor more. */
 export const MODULE_COST_GROWTH = 1.6;
@@ -28,13 +32,24 @@ export const STARTING_RESOURCES: ResourceAmounts = {
   alloys: 600,
   helium3: 300,
   quantumCores: 25,
-  navData: 0,
+  navData: 15,
 };
 
 /** Fuel is prepaid for the outbound leg plus the estimated return leg. */
 export const ROUND_TRIP_FUEL_FACTOR = 2;
 export const MIN_TRAVEL_TIME = 2;
 export const MAX_SURVEY_POWER = 6;
+
+/** Yield multiplier on Harvest missions while a hostile outpost is active at the target. */
+export const BLOCKADE_HARVEST_FACTOR = 0.65;
+
+/** Combat & hostile activity parameters. */
+export const MAX_COMBAT_ROUNDS = 6;
+export const OUTPOST_REBUILD_DELAY = 300;
+export const INITIAL_RAID_DELAY = 320;
+export const RAID_INTERVAL = 280;
+export const MAX_RAID_PILLAGE_RATIO = 0.14;
+export const SALVAGE_RATIO = 0.35;
 
 /** Offline progress is simulated for at most this many seconds. */
 export const MAX_OFFLINE_SECONDS = 24 * 60 * 60;

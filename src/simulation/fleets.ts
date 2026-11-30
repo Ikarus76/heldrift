@@ -1,6 +1,21 @@
-import { MAX_SURVEY_POWER, MIN_TRAVEL_TIME, ROUND_TRIP_FUEL_FACTOR } from './constants.ts';
+import {
+  BLOCKADE_HARVEST_FACTOR,
+  MAX_SURVEY_POWER,
+  MIN_TRAVEL_TIME,
+  OUTPOST_REBUILD_DELAY,
+  ROUND_TRIP_FUEL_FACTOR,
+} from './constants.ts';
 import { BODIES } from './data/bodies.ts';
 import { SHIPS } from './data/ships.ts';
+import {
+  appendBattleReport,
+  computeSalvage,
+  countAllShips,
+  emptyShips,
+  estimateCombatPower,
+  isOutpostActive,
+  resolveCombat,
+} from './combat.ts';
 import { pushEvent } from './events.ts';
 import {
   addVec,
@@ -16,20 +31,34 @@ import {
   vec3,
 } from './math.ts';
 import { getBodyPosition } from './orbits.ts';
+import {
+  createInitialResearch,
+  getAttackMultiplier,
+  getFuelMultiplier,
+  getHarvestMultiplier,
+  getHullShieldMultiplier,
+  getMaxFleets,
+  getSpeedMultiplier,
+  getSurveyMultiplier,
+} from './research.ts';
 import { addResources, createResources, scaleResources } from './resources.ts';
 import {
   SHIP_TYPES,
+  type BattleOutcome,
+  type BattleReport,
+  type BodyId,
   type CommandError,
   type CommandResult,
   type DispatchOrder,
   type Fleet,
   type GameState,
+  type HostileOutpost,
   type MissionType,
   type ResourceAmounts,
   type ShipCounts,
   type SimSeconds,
+  type TechLevels,
   type Vec3,
-  type BodyId,
 } from './types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -37,18 +66,23 @@ import {
 /* ------------------------------------------------------------------ */
 
 export function createShipCounts(partial: Partial<ShipCounts> = {}): ShipCounts {
-  return { scout: partial.scout ?? 0, freighter: partial.freighter ?? 0, corvette: partial.corvette ?? 0 };
+  return {
+    scout: partial.scout ?? 0,
+    freighter: partial.freighter ?? 0,
+    corvette: partial.corvette ?? 0,
+    frigate: partial.frigate ?? 0,
+  };
 }
 
 export function totalShips(ships: ShipCounts): number {
   return SHIP_TYPES.reduce((sum, type) => sum + ships[type], 0);
 }
 
-/** A fleet travels at the speed of its slowest ship. */
-export function getFleetSpeed(ships: ShipCounts): number {
+/** A fleet travels at the speed of its slowest ship, boosted by Ion Drives. */
+export function getFleetSpeed(ships: ShipCounts, research: TechLevels = createInitialResearch()): number {
   let speed = Infinity;
   for (const type of SHIP_TYPES) if (ships[type] > 0) speed = Math.min(speed, SHIPS[type].speed);
-  return Number.isFinite(speed) ? speed : 0;
+  return Number.isFinite(speed) ? Number((speed * getSpeedMultiplier(research)).toFixed(2)) : 0;
 }
 
 export function getCargoCapacity(ships: ShipCounts): number {
@@ -59,16 +93,47 @@ export function getSurveyPower(ships: ShipCounts): number {
   return SHIP_TYPES.reduce((sum, type) => sum + ships[type] * SHIPS[type].surveyPower, 0);
 }
 
-/** Round-trip Helium-3 cost derived from the current one-way distance. */
-export function getFuelCost(ships: ShipCounts, distance: number): number {
+/** Round-trip Helium-3 cost derived from the current one-way distance and Fusion tech. */
+export function getFuelCost(
+  ships: ShipCounts,
+  distance: number,
+  research: TechLevels = createInitialResearch(),
+): number {
   const burnPerUnit = SHIP_TYPES.reduce((sum, type) => sum + ships[type] * SHIPS[type].fuelPerDistance, 0);
-  return Math.ceil(distance * burnPerUnit * ROUND_TRIP_FUEL_FACTOR);
+  return Math.ceil(distance * burnPerUnit * ROUND_TRIP_FUEL_FACTOR * getFuelMultiplier(research));
 }
 
-export function getMissionYield(mission: MissionType, bodyId: BodyId, ships: ShipCounts): ResourceAmounts {
+export function getMissionYield(
+  state: GameState,
+  mission: MissionType,
+  bodyId: BodyId,
+  ships: ShipCounts,
+): ResourceAmounts {
   const body = BODIES[bodyId];
-  if (mission === 'harvest') return scaleResources(body.harvestYield, getCargoCapacity(ships), 'floor');
-  return scaleResources(body.surveyReward, Math.min(getSurveyPower(ships), MAX_SURVEY_POWER), 'floor');
+  const outpost = state.outposts[bodyId];
+  const blockaded = isOutpostActive(outpost);
+
+  if (mission === 'harvest') {
+    const mult = getHarvestMultiplier(state.research) * (blockaded ? BLOCKADE_HARVEST_FACTOR : 1);
+    return scaleResources(body.harvestYield, getCargoCapacity(ships) * mult, 'floor');
+  }
+  if (mission === 'survey') {
+    const power = Math.min(getSurveyPower(ships), MAX_SURVEY_POWER) * getSurveyMultiplier(state.research);
+    return scaleResources(body.surveyReward, power, 'floor');
+  }
+  // Strike / attack mission: plunder outpost cache on victory.
+  if (!blockaded) return createResources();
+  const bulkCap = Math.max(150, getCargoCapacity(ships));
+  const rawAlloys = outpost.loot.alloys;
+  const rawHelium = outpost.loot.helium3;
+  const totalBulk = rawAlloys + rawHelium;
+  const bulkScale = totalBulk > bulkCap ? bulkCap / totalBulk : 1;
+  return createResources({
+    alloys: Math.floor(rawAlloys * bulkScale),
+    helium3: Math.floor(rawHelium * bulkScale),
+    quantumCores: outpost.loot.quantumCores,
+    navData: outpost.loot.navData,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -83,6 +148,9 @@ export interface DispatchPreview {
   fuelCost: number;
   cargoCapacity: number;
   expectedYield: ResourceAmounts;
+  blockaded: boolean;
+  playerPower: number;
+  hostilePower: number;
   error: CommandError | null;
 }
 
@@ -91,8 +159,12 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     getBodyPosition(state.homeBodyId, state.simTime),
     getBodyPosition(order.targetBodyId, state.simTime),
   );
-  const speed = getFleetSpeed(order.ships);
-  const fuelCost = getFuelCost(order.ships, distance);
+  const speed = getFleetSpeed(order.ships, state.research);
+  const fuelCost = getFuelCost(order.ships, distance, state.research);
+  const outpost = state.outposts[order.targetBodyId];
+  const blockaded = isOutpostActive(outpost);
+  const playerPower = estimateCombatPower(order.ships, state.research);
+  const hostilePower = blockaded ? estimateCombatPower(outpost.ships, createInitialResearch(), outpost.shield) : 0;
 
   let error: CommandError | null = null;
   if (order.targetBodyId === state.homeBodyId || !(order.targetBodyId in BODIES)) error = 'invalidTarget';
@@ -100,6 +172,8 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     error = 'invalidCount';
   else if (totalShips(order.ships) === 0) error = 'noShipsSelected';
   else if (SHIP_TYPES.some((type) => order.ships[type] > state.hangar[type])) error = 'notEnoughShips';
+  else if (state.fleets.length >= getMaxFleets(state.research)) error = 'fleetLimitReached';
+  else if (order.mission === 'attack' && !blockaded) error = 'outpostAlreadyCleared';
   else if (state.resources.helium3 < fuelCost) error = 'insufficientResources';
 
   return {
@@ -108,7 +182,10 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     travelTime: speed > 0 ? Math.max(MIN_TRAVEL_TIME, distance / speed) : 0,
     fuelCost,
     cargoCapacity: getCargoCapacity(order.ships),
-    expectedYield: getMissionYield(order.mission, order.targetBodyId, order.ships),
+    expectedYield: getMissionYield(state, order.mission, order.targetBodyId, order.ships),
+    blockaded,
+    playerPower,
+    hostilePower,
     error,
   };
 }
@@ -155,27 +232,119 @@ export function dispatchFleet(state: GameState, order: DispatchOrder): CommandRe
   };
 }
 
+function buildReturnFleet(state: GameState, fleet: Fleet, ships: ShipCounts, cargo: ResourceAmounts): Fleet {
+  const from = getBodyPosition(fleet.targetBodyId, state.simTime);
+  const distance = distanceVec(from, getBodyPosition(fleet.homeBodyId, state.simTime));
+  const speed = Math.max(0.5, getFleetSpeed(ships, state.research));
+  return {
+    ...fleet,
+    ships,
+    speed,
+    phase: 'returning',
+    legFromBodyId: fleet.targetBodyId,
+    legToBodyId: fleet.homeBodyId,
+    launchPosition: from,
+    departureTime: state.simTime,
+    arrivalTime: state.simTime + Math.max(MIN_TRAVEL_TIME, distance / speed),
+    legDistance: distance,
+    cargo,
+  };
+}
+
+function resolveOutpostAssault(state: GameState, fleet: Fleet): GameState {
+  const outpost = state.outposts[fleet.targetBodyId];
+  if (!isOutpostActive(outpost)) {
+    const returning = buildReturnFleet(state, fleet, fleet.ships, createResources());
+    return pushEvent(
+      { ...state, fleets: state.fleets.map((f) => (f.id === fleet.id ? returning : f)) },
+      { type: 'fleetArrived', bodyId: fleet.targetBodyId, mission: fleet.mission },
+    );
+  }
+
+  const combat = resolveCombat(
+    {
+      ships: fleet.ships,
+      attackMultiplier: getAttackMultiplier(state.research),
+      defenseMultiplier: getHullShieldMultiplier(state.research),
+      fortShield: 0,
+    },
+    {
+      ships: outpost.ships,
+      attackMultiplier: 1,
+      defenseMultiplier: 1,
+      fortShield: outpost.shield,
+    },
+  );
+
+  const playerAlive = countAllShips(combat.attacker.shipsSurvived);
+  const hostileAlive = countAllShips(combat.defender.shipsSurvived);
+
+  let outcome: BattleOutcome;
+  if (hostileAlive === 0 && playerAlive > 0) outcome = 'victory';
+  else if (playerAlive === 0) outcome = 'defeat';
+  else outcome = 'draw';
+
+  const salvage = computeSalvage(combat.defender.shipsLost);
+  let cargo = createResources();
+  let updatedOutpost: HostileOutpost = outpost;
+
+  if (outcome === 'victory') {
+    const plunder = getMissionYield(state, 'attack', fleet.targetBodyId, combat.attacker.shipsSurvived);
+    cargo = addResources(plunder, salvage);
+    updatedOutpost = {
+      ...outpost,
+      ships: emptyShips(),
+      rebuildAt: state.simTime + OUTPOST_REBUILD_DELAY,
+    };
+  } else {
+    updatedOutpost = {
+      ...outpost,
+      ships: combat.defender.shipsSurvived,
+    };
+    if (playerAlive > 0) cargo = salvage;
+  }
+
+  const fleets =
+    playerAlive > 0
+      ? state.fleets.map((f) =>
+          f.id === fleet.id ? buildReturnFleet(state, fleet, combat.attacker.shipsSurvived, cargo) : f,
+        )
+      : state.fleets.filter((f) => f.id !== fleet.id);
+
+  const report: BattleReport = {
+    id: `bat-${state.nextId}`,
+    simTime: state.simTime,
+    bodyId: fleet.targetBodyId,
+    kind: 'assault',
+    outcome,
+    player: combat.attacker,
+    hostile: combat.defender,
+    rounds: combat.rounds,
+    loot: cargo,
+  };
+
+  return appendBattleReport(
+    {
+      ...state,
+      nextId: state.nextId + 1,
+      fleets,
+      outposts: { ...state.outposts, [fleet.targetBodyId]: updatedOutpost },
+    },
+    report,
+  );
+}
+
 /** Event handler: a fleet reached the end of its current leg at `state.simTime`. */
 export function handleFleetArrival(state: GameState, fleetId: string): GameState {
   const fleet = state.fleets.find((f) => f.id === fleetId);
   if (!fleet) return state;
 
   if (fleet.phase === 'outbound') {
-    // Perform the mission, then head home. The return leg is again computed
-    // from the *current* distance between the two bodies.
-    const from = getBodyPosition(fleet.targetBodyId, state.simTime);
-    const distance = distanceVec(from, getBodyPosition(fleet.homeBodyId, state.simTime));
-    const returning: Fleet = {
-      ...fleet,
-      phase: 'returning',
-      legFromBodyId: fleet.targetBodyId,
-      legToBodyId: fleet.homeBodyId,
-      launchPosition: from,
-      departureTime: state.simTime,
-      arrivalTime: state.simTime + Math.max(MIN_TRAVEL_TIME, distance / fleet.speed),
-      legDistance: distance,
-      cargo: getMissionYield(fleet.mission, fleet.targetBodyId, fleet.ships),
-    };
+    if (fleet.mission === 'attack') {
+      return resolveOutpostAssault(state, fleet);
+    }
+    const cargo = getMissionYield(state, fleet.mission, fleet.targetBodyId, fleet.ships);
+    const returning = buildReturnFleet(state, fleet, fleet.ships, cargo);
     return pushEvent(
       { ...state, fleets: state.fleets.map((f) => (f.id === fleetId ? returning : f)) },
       { type: 'fleetArrived', bodyId: fleet.targetBodyId, mission: fleet.mission },

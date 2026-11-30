@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three';
-import { BODIES, getBodyPosition, getFleetPosition } from '../simulation/index.ts';
+import { BODIES, getBodyPosition, getFleetPosition, getHostileFleetPosition } from '../simulation/index.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import type { CameraFocus } from '../store/uiStore.ts';
 import { getStationWorldPosition } from './station/stationLayout.ts';
@@ -27,6 +27,13 @@ export function resolveFocusTarget(focus: CameraFocus, time: number, target: Vec
       target.set(p.x, p.y, p.z);
       return true;
     }
+    case 'hostileFleet': {
+      const raid = useGameStore.getState().game.hostileFleets.find((f) => f.id === focus.fleetId);
+      if (!raid) return false;
+      const p = getHostileFleetPosition(raid, Math.min(time, raid.arrivalTime));
+      target.set(p.x, p.y, p.z);
+      return true;
+    }
   }
 }
 
@@ -40,6 +47,7 @@ export function getFocusDistance(focus: CameraFocus): number {
     case 'station':
       return 4.5;
     case 'fleet':
+    case 'hostileFleet':
       return 14;
   }
 }

@@ -102,10 +102,50 @@ export interface ConstructionJob {
 }
 
 /* ------------------------------------------------------------------ */
+/* Research & technologies                                             */
+/* ------------------------------------------------------------------ */
+
+export const TECH_IDS = [
+  'ionDrives',
+  'fusionContainment',
+  'miningLasers',
+  'plasmaWeapons',
+  'harmonicShields',
+  'astrocartography',
+] as const;
+export type TechId = (typeof TECH_IDS)[number];
+export type TechLevels = Record<TechId, number>;
+
+export interface TechRequirement {
+  techId: TechId;
+  level: number;
+}
+
+export interface TechDefinition {
+  id: TechId;
+  maxLevel: number;
+  baseCost: ResourceAmounts;
+  costGrowth: number;
+  baseDuration: SimSeconds;
+  durationGrowth: number;
+  requiredModule?: ModuleType;
+  prerequisiteTech?: TechRequirement;
+}
+
+export interface ResearchJob {
+  id: string;
+  techId: TechId;
+  targetLevel: number;
+  cost: ResourceAmounts;
+  duration: SimSeconds;
+  startTime: SimSeconds;
+}
+
+/* ------------------------------------------------------------------ */
 /* Ships & fleets                                                      */
 /* ------------------------------------------------------------------ */
 
-export const SHIP_TYPES = ['scout', 'freighter', 'corvette'] as const;
+export const SHIP_TYPES = ['scout', 'freighter', 'corvette', 'frigate'] as const;
 export type ShipType = (typeof SHIP_TYPES)[number];
 export type ShipCounts = Record<ShipType, number>;
 
@@ -113,14 +153,16 @@ export interface ShipDefinition {
   type: ShipType;
   cost: ResourceAmounts;
   buildTime: SimSeconds;
-  /** Distance units per sim second. */
+  /** Base distance units per sim second (before tech bonuses). */
   speed: number;
-  /** Helium-3 burned per distance unit (one way). */
+  /** Base Helium-3 burned per distance unit (one way, before tech bonuses). */
   fuelPerDistance: number;
   cargoCapacity: number;
   surveyPower: number;
   attack: number;
+  shield: number;
   hull: number;
+  requiredTech?: TechRequirement;
 }
 
 export interface ShipJob {
@@ -133,7 +175,7 @@ export interface ShipJob {
   currentStart: SimSeconds | null;
 }
 
-export const MISSION_TYPES = ['survey', 'harvest'] as const;
+export const MISSION_TYPES = ['survey', 'harvest', 'attack'] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
 export type FleetPhase = 'outbound' | 'returning';
 
@@ -166,15 +208,81 @@ export interface DispatchOrder {
 }
 
 /* ------------------------------------------------------------------ */
+/* Hostile outposts, raider fleets & combat                            */
+/* ------------------------------------------------------------------ */
+
+export interface HostileOutpost {
+  bodyId: BodyId;
+  level: number;
+  /** Defending ships; all zero while the sector is pacified. */
+  ships: ShipCounts;
+  /** Fortification shield strength regenerated per battle. */
+  shield: number;
+  /** Resource cache available to plunder on victory. */
+  loot: ResourceAmounts;
+  /** Sim time at which a defeated outpost re-establishes (null while active). */
+  rebuildAt: SimSeconds | null;
+}
+
+export interface HostileFleet {
+  id: string;
+  originBodyId: BodyId;
+  targetBodyId: BodyId;
+  ships: ShipCounts;
+  launchPosition: Vec3;
+  departureTime: SimSeconds;
+  arrivalTime: SimSeconds;
+  speed: number;
+}
+
+export type BattleKind = 'assault' | 'defense';
+export type BattleOutcome = 'victory' | 'defeat' | 'draw';
+
+export interface CombatSideSummary {
+  shipsInitial: ShipCounts;
+  shipsLost: ShipCounts;
+  shipsSurvived: ShipCounts;
+  shieldInitial: number;
+}
+
+export interface BattleRoundLog {
+  round: number;
+  attackerDamage: number;
+  defenderDamage: number;
+  attackerShieldAbsorbed: number;
+  defenderShieldAbsorbed: number;
+  attackerRemaining: number;
+  defenderRemaining: number;
+}
+
+export interface BattleReport {
+  id: string;
+  simTime: SimSeconds;
+  bodyId: BodyId;
+  kind: BattleKind;
+  /** Outcome from the player's perspective. */
+  outcome: BattleOutcome;
+  player: CombatSideSummary;
+  hostile: CombatSideSummary;
+  rounds: BattleRoundLog[];
+  /** Resources plundered/salvaged on victory, or pillaged by raiders on defeat. */
+  loot: ResourceAmounts;
+}
+
+/* ------------------------------------------------------------------ */
 /* Events & game state                                                 */
 /* ------------------------------------------------------------------ */
 
 export type GameEvent = { id: string; simTime: SimSeconds } & (
   | { type: 'moduleCompleted'; moduleType: ModuleType }
   | { type: 'shipCompleted'; shipType: ShipType; count: number }
+  | { type: 'researchCompleted'; techId: TechId; level: number }
   | { type: 'fleetDispatched'; bodyId: BodyId; mission: MissionType }
   | { type: 'fleetArrived'; bodyId: BodyId; mission: MissionType }
   | { type: 'fleetReturned'; bodyId: BodyId; resources: ResourceAmounts }
+  | { type: 'raidIncoming'; originBodyId: BodyId; arrivalTime: SimSeconds }
+  | { type: 'battleResolved'; reportId: string; bodyId: BodyId; kind: BattleKind; outcome: BattleOutcome }
+  | { type: 'outpostRegrouped'; bodyId: BodyId }
 );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -191,8 +299,14 @@ export interface GameState {
   modules: StationModule[];
   constructionQueue: ConstructionJob[];
   shipyardQueue: ShipJob[];
+  research: TechLevels;
+  researchQueue: ResearchJob | null;
   hangar: ShipCounts;
   fleets: Fleet[];
+  outposts: Partial<Record<BodyId, HostileOutpost>>;
+  hostileFleets: HostileFleet[];
+  nextRaidAt: SimSeconds;
+  battleReports: BattleReport[];
   events: GameEvent[];
   nextId: number;
 }
@@ -200,6 +314,13 @@ export interface GameState {
 /* ------------------------------------------------------------------ */
 /* Commands                                                            */
 /* ------------------------------------------------------------------ */
+
+export type GameCommand =
+  | { type: 'buildModule'; moduleType: ModuleType }
+  | { type: 'buildShips'; shipType: ShipType; count: number }
+  | { type: 'startResearch'; techId: TechId }
+  | { type: 'cancelResearch' }
+  | { type: 'dispatchFleet'; order: DispatchOrder };
 
 export type CommandError =
   | 'insufficientResources'
@@ -210,6 +331,13 @@ export type CommandError =
   | 'noShipsSelected'
   | 'notEnoughShips'
   | 'invalidTarget'
-  | 'invalidCount';
+  | 'invalidCount'
+  | 'researchBusy'
+  | 'noActiveResearch'
+  | 'maxTechLevelReached'
+  | 'techPrerequisiteMissing'
+  | 'modulePrerequisiteMissing'
+  | 'fleetLimitReached'
+  | 'outpostAlreadyCleared';
 
 export type CommandResult = { ok: true; state: GameState } | { ok: false; error: CommandError };

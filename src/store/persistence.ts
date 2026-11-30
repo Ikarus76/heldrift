@@ -1,11 +1,13 @@
-import { isValidSave, type GameState } from '../simulation/index.ts';
+import { migrateSave, type CommandError, type GameCommand, type GameState } from '../simulation/index.ts';
 
 const PLAYER_ID_KEY = 'heliosDrift.playerId';
-const SAVE_KEY = 'heliosDrift.save.v1';
-const API_BASE = '/api/saves';
+const SAVE_KEY = 'heliosDrift.save.v2';
+const LEGACY_SAVE_KEY = 'heliosDrift.save.v1';
+const GAME_API_BASE = '/api/game';
+const SAVES_API_BASE = '/api/saves';
 const REMOTE_TIMEOUT_MS = 2500;
-/** After a failed request, the remote backend is skipped for this long. */
-const REMOTE_RETRY_DELAY_MS = 60_000;
+/** After a failed network request, retry the remote backend after this cooldown. */
+const REMOTE_RETRY_DELAY_MS = 30_000;
 
 export type SaveSource = 'remote' | 'local' | 'new';
 
@@ -34,36 +36,14 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
 }
 
-function readLocal(): GameState | null {
+export function readLocal(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isValidSave(parsed) ? parsed : null;
+    return migrateSave(JSON.parse(raw) as unknown);
   } catch {
     return null;
   }
-}
-
-async function readRemote(): Promise<GameState | null> {
-  try {
-    const response = await request(`${API_BASE}/${getPlayerId()}`);
-    if (!response.ok || response.status === 204) return null;
-    const body = (await response.json()) as { state?: unknown };
-    return isValidSave(body.state) ? body.state : null;
-  } catch {
-    remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
-    return null;
-  }
-}
-
-/** Loads the most recent save from the backend or localStorage. */
-export async function loadGame(): Promise<{ state: GameState | null; source: SaveSource }> {
-  const remote = await readRemote();
-  const local = readLocal();
-  if (remote && (!local || remote.lastUpdatedAt >= local.lastUpdatedAt)) return { state: remote, source: 'remote' };
-  if (local) return { state: local, source: 'local' };
-  return { state: null, source: 'new' };
 }
 
 export function saveLocal(state: GameState): boolean {
@@ -75,10 +55,116 @@ export function saveLocal(state: GameState): boolean {
   }
 }
 
-export async function saveRemote(state: GameState, keepalive = false): Promise<boolean> {
+export interface LoadedSession {
+  state: GameState | null;
+  source: SaveSource;
+  offlineSeconds: number;
+}
+
+/**
+ * Loads the authoritative session from the backend (upgrading any newer local
+ * save first if the player previously played offline), or falls back to localStorage.
+ */
+export async function loadAuthoritativeSession(): Promise<LoadedSession> {
+  const local = readLocal();
+  const playerId = getPlayerId();
+
+  try {
+    const response = await request(`${GAME_API_BASE}/${playerId}`);
+    if (response.ok) {
+      const body = (await response.json()) as {
+        state?: unknown;
+        offlineSeconds?: number;
+        isNew?: boolean;
+      };
+      const remote = migrateSave(body.state);
+      if (remote) {
+        // If the server just created a brand-new profile while the browser has an offline save, upload it.
+        if (body.isNew && local) {
+          await saveRemoteSnapshot(local);
+          return { state: local, source: 'local', offlineSeconds: 0 };
+        }
+        saveLocal(remote);
+        return {
+          state: remote,
+          source: body.isNew ? 'new' : 'remote',
+          offlineSeconds: typeof body.offlineSeconds === 'number' ? body.offlineSeconds : 0,
+        };
+      }
+    }
+  } catch {
+    remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
+  }
+
+  if (local) return { state: local, source: 'local', offlineSeconds: 0 };
+  return { state: null, source: 'new', offlineSeconds: 0 };
+}
+
+export type RemoteCommandOutcome =
+  | { reachable: true; ok: true; state: GameState }
+  | { reachable: true; ok: false; error: CommandError; state?: GameState }
+  | { reachable: false };
+
+/** Executes a game command on the authoritative server. */
+export async function sendRemoteCommand(
+  command: GameCommand,
+  timeScale: number,
+): Promise<RemoteCommandOutcome> {
+  if (Date.now() < remoteRetryAt) return { reachable: false };
+  try {
+    const response = await request(`${GAME_API_BASE}/${getPlayerId()}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command, timeScale }),
+    });
+    if (response.ok) {
+      const data = (await response.json()) as { state?: unknown };
+      const state = migrateSave(data.state);
+      if (state) return { reachable: true, ok: true, state };
+    }
+    if (response.status === 422) {
+      const data = (await response.json()) as { error?: CommandError; state?: unknown };
+      return {
+        reachable: true,
+        ok: false,
+        error: data.error ?? 'invalidCount',
+        state: migrateSave(data.state) ?? undefined,
+      };
+    }
+    remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
+    return { reachable: false };
+  } catch {
+    remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
+    return { reachable: false };
+  }
+}
+
+/** Advances & syncs authoritative server state (and updates server-side timeScale). */
+export async function syncRemoteSession(timeScale: number, keepalive = false): Promise<GameState | null> {
+  if (Date.now() < remoteRetryAt) return null;
+  try {
+    const response = await request(`${GAME_API_BASE}/${getPlayerId()}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timeScale }),
+      keepalive,
+    });
+    if (!response.ok) {
+      remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
+      return null;
+    }
+    const body = (await response.json()) as { state?: unknown };
+    return migrateSave(body.state);
+  } catch {
+    remoteRetryAt = Date.now() + REMOTE_RETRY_DELAY_MS;
+    return null;
+  }
+}
+
+export async function saveRemoteSnapshot(state: GameState, keepalive = false): Promise<boolean> {
   if (Date.now() < remoteRetryAt) return false;
   try {
-    const response = await request(`${API_BASE}/${getPlayerId()}`, {
+    const response = await request(`${SAVES_API_BASE}/${getPlayerId()}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ state }),
@@ -94,10 +180,11 @@ export async function saveRemote(state: GameState, keepalive = false): Promise<b
 
 export async function deleteSaves(): Promise<void> {
   localStorage.removeItem(SAVE_KEY);
+  localStorage.removeItem(LEGACY_SAVE_KEY);
   remoteRetryAt = 0;
   try {
-    await request(`${API_BASE}/${getPlayerId()}`, { method: 'DELETE' });
+    await request(`${GAME_API_BASE}/${getPlayerId()}`, { method: 'DELETE' });
   } catch {
-    // Backend not available – the local save is gone, which is enough.
+    // Backend offline – clearing localStorage is sufficient.
   }
 }

@@ -1,13 +1,14 @@
 import { create } from 'zustand';
-import { HOME_BODY_ID, type BodyId } from '../simulation/index.ts';
+import { HOME_BODY_ID, type BodyId, type MissionType } from '../simulation/index.ts';
 
 export type CameraFocus =
   | { kind: 'system' }
   | { kind: 'body'; bodyId: BodyId }
   | { kind: 'station' }
-  | { kind: 'fleet'; fleetId: string };
+  | { kind: 'fleet'; fleetId: string }
+  | { kind: 'hostileFleet'; fleetId: string };
 
-export type DockPanel = 'station' | 'shipyard' | 'fleets';
+export type DockPanel = 'station' | 'shipyard' | 'research' | 'fleets';
 export type ToastTone = 'info' | 'success' | 'error';
 
 export interface Toast {
@@ -28,17 +29,21 @@ interface UiStore {
   focusVersion: number;
   activePanel: DockPanel | null;
   fleetTarget: BodyId | null;
+  preferredMission: MissionType | null;
+  selectedReportId: string | null;
   toasts: Toast[];
 
   selectBody: (bodyId: BodyId | null) => void;
   focusSystem: () => void;
   focusStation: () => void;
   focusFleet: (fleetId: string) => void;
+  focusHostileFleet: (fleetId: string) => void;
   setHoveredBody: (bodyId: BodyId | null) => void;
   setActivePanel: (panel: DockPanel | null) => void;
   togglePanel: (panel: DockPanel) => void;
   setFleetTarget: (bodyId: BodyId | null) => void;
-  openFleetDispatch: (bodyId: BodyId) => void;
+  openFleetDispatch: (bodyId: BodyId, mission?: MissionType) => void;
+  openBattleReport: (reportId: string | null) => void;
   pushToast: (tone: ToastTone, message: string) => void;
   dismissToast: (id: number) => void;
 }
@@ -51,6 +56,8 @@ export const useUiStore = create<UiStore>()((set, get) => ({
   focusVersion: 0,
   activePanel: null,
   fleetTarget: null,
+  preferredMission: null,
+  selectedReportId: null,
   toasts: [],
 
   selectBody: (bodyId) => {
@@ -73,11 +80,15 @@ export const useUiStore = create<UiStore>()((set, get) => ({
     })),
   focusFleet: (fleetId) =>
     set((s) => ({ cameraFocus: { kind: 'fleet', fleetId }, focusVersion: s.focusVersion + 1 })),
+  focusHostileFleet: (fleetId) =>
+    set((s) => ({ cameraFocus: { kind: 'hostileFleet', fleetId }, focusVersion: s.focusVersion + 1 })),
   setHoveredBody: (bodyId) => set({ hoveredBodyId: bodyId }),
   setActivePanel: (panel) => set({ activePanel: panel }),
   togglePanel: (panel) => set((s) => ({ activePanel: s.activePanel === panel ? null : panel })),
   setFleetTarget: (bodyId) => set({ fleetTarget: bodyId }),
-  openFleetDispatch: (bodyId) => set({ fleetTarget: bodyId, activePanel: 'fleets' }),
+  openFleetDispatch: (bodyId, mission) =>
+    set({ fleetTarget: bodyId, preferredMission: mission ?? null, activePanel: 'fleets' }),
+  openBattleReport: (reportId) => set({ selectedReportId: reportId }),
 
   pushToast: (tone, message) => {
     const id = ++toastCounter;

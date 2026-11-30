@@ -1,8 +1,9 @@
-# HELIOS DRIFT – MVP (Phase 1)
+# HELIOS DRIFT – Phase 2
 
 Asynchronous 3D sci-fi strategy game in the browser: a live Keplerian solar system,
-a modular orbital station that visibly grows with every module, and fleets whose
-flight time and fuel cost depend on the *current* 3D distance between planets.
+a modular orbital station that visibly grows with every module, a 6-tech research
+tree, tactical space combat with outposts & pirate raids, and server-authoritative
+commands sharing the pure TypeScript simulation engine.
 
 ## Quick start
 
@@ -13,56 +14,34 @@ npm run dev        # Vite (http://localhost:5173) + Fastify API (http://localhos
 
 | Script | Purpose |
 |---|---|
-| `npm run dev` | Frontend + backend with hot reload (`/api` is proxied to the backend) |
+| `npm run dev` | Frontend + authoritative backend with hot reload (`/api` proxied) |
 | `npm run build` | Type-check (app, server, simulation) and production build |
-| `npm run sim:check` | Headless check of the simulation rules (construction, shipyard, fleets, determinism) |
-| `npm run server` | Backend only |
+| `npm run sim:check` | Headless check of Phase 1 & Phase 2 rules (research, combat, raids, migration, determinism) |
+| `npm run server` | Authoritative backend only |
 
-The game also runs **without the backend** – saves then fall back to `localStorage`.
-Set `HELIOS_API_PORT` / `HELIOS_DB_PATH` to change the API port or SQLite file
-(default `data/helios.db`).
+The game also runs **without the backend** – commands and saves seamlessly fall
+back to `localStorage` and reconcile when the server comes back online. Phase 1
+(`v1`) saves automatically upgrade to Phase 2 (`v2`).
 
 ## Controls
 
 - Click a planet (or use the left navigator) to focus and inspect it
 - Drag to orbit, scroll to zoom, right-drag to pan
-- `B` Station · `Y` Shipyard · `F` Fleets · `Esc` system overview
+- `B` Station · `Y` Shipyard · `R` Research · `F` Fleets · `Esc` close / system overview
 - Top right: simulation speed (pause, 1×, 5×, 20×)
 
-## Architecture
+## Phase 2 Highlights
 
-```
-src/
-├─ simulation/   Pure TypeScript game rules – no React/three.js (shared with server)
-│  ├─ orbits.ts        Kepler solver; getBodyPosition(body, t) is the single source of truth
-│  ├─ economy.ts       Production rates, energy balance, cost scaling
-│  ├─ construction.ts  Module construction queue + docking slots
-│  ├─ shipyard.ts      Ship production queue
-│  ├─ fleets.ts        Dispatch preview, distance-based fuel/time, missions, flight path
-│  └─ engine.ts        advance(state, dt) – event-driven tick (offline catch-up safe)
-├─ store/        Zustand stores (game state, UI state), tick loop, persistence
-├─ scene/        React Three Fiber rendering (reads stores, never mutates game state)
-├─ ui/           Tailwind HUD (ResourceBar, BuildMenu, Shipyard, FleetMenu, Inspector…)
-├─ i18n/         UI strings (English, i18n-ready, type-checked keys)
-server/          Fastify + node:sqlite save storage (free, file based)
-scripts/         Headless simulation check
-```
-
-Key design decisions:
-
-- **Timestamp-driven simulation.** The state stores `simTime` and `lastUpdatedAt`.
-  `advance()` integrates resources piecewise between events (construction done,
-  ship built, fleet arrival), so a 24 h offline catch-up gives the same result as
-  real-time ticking.
-- **Same orbit math for rendering and rules.** The fleet ETA/fuel shown in the HUD
-  is computed from exactly the positions the scene renders.
-- **Fleets home in on moving targets.** The flight path is a Bézier arc from the
-  launch point to the target's live position; the dashed preview line shows where
-  the target will be on arrival.
-- **Copy-on-write state.** Unchanged branches keep their identity, so Zustand
-  selectors (e.g. station modules) only re-render when something actually changed.
-
-## Phase 2 ideas
-
-Server-authoritative commands (the server can run the same `src/simulation` code),
-multiple players/systems, combat with corvettes and shields, research tree.
+- **Server-Authoritative Commands (`/api/game/:playerId/command` & `/sync`):**
+  Fastify runs the exact same `src/simulation` engine as the client, validating
+  commands, advancing simulation time, and persisting to `node:sqlite`.
+- **Research & Doctrine (`R`):** 6 multi-level technologies (`Ion Thrusters`,
+  `Helium-3 Catalysis`, `Deep-Core Mining`, `Quantum Astrometry`,
+  `Plasma Weaponry`, `Harmonic Shielding`), accelerated by `Quantum Forge` modules.
+- **Heavy Warships & Tactical Combat:** Researching `Plasma Weaponry Lv.1`
+  unlocks the **Frigate** (with its own 3D low-poly model). Round-based fleet &
+  fortification combat generates detailed **Battle Reports** accessible from the HUD.
+- **Hostile Outposts & Pirate Raids:** Non-home worlds are guarded by tiered
+  remnant outposts (visible in 3D orbit) that impose a harvest blockade until
+  cleared via **Strike** missions, and periodically launch **Raider Fleets**
+  against your home station's shields and hangar.

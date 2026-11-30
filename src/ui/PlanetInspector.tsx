@@ -1,13 +1,19 @@
 import {
   BODIES,
+  SHIPS,
   SHIP_TYPES,
   STATION_SLOT_COUNT,
+  createInitialResearch,
+  estimateCombatPower,
   getBodyDistance,
   getDistanceToSun,
   getEnergyBalance,
+  getHarvestMultiplier,
   getShieldStrength,
+  getSpeedMultiplier,
+  getSurveyMultiplier,
+  isOutpostActive,
   scaleResources,
-  SHIPS,
   type BodyId,
 } from '../simulation/index.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -19,6 +25,7 @@ import { formatDistance, formatDuration } from '../utils/format.ts';
 import { HudButton } from './components/HudButton.tsx';
 import { Panel, SectionTitle, StatRow } from './components/Panel.tsx';
 import { CostList } from './components/ResourceIcon.tsx';
+import { formatShipList } from './eventText.ts';
 
 const toDegrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
 
@@ -30,17 +37,19 @@ export function PlanetInspector() {
 }
 
 function InspectorContent({ bodyId }: { bodyId: BodyId }) {
-  const simTime = useGameStore((s) => s.game.simTime);
-  const homeBodyId = useGameStore((s) => s.game.homeBodyId);
-  const modules = useGameStore((s) => s.game.modules);
-  const hangar = useGameStore((s) => s.game.hangar);
+  const game = useGameStore((s) => s.game);
+  const { simTime, homeBodyId, modules, hangar, research, outposts } = game;
   const ui = useUiStore.getState();
 
   const body = BODIES[bodyId];
   const isHome = bodyId === homeBodyId;
   const accent = BODY_ACCENTS[bodyId];
   const homeDistance = getBodyDistance(homeBodyId, bodyId, simTime);
-  const energy = getEnergyBalance(modules);
+  const energy = getEnergyBalance(modules, research);
+  const speedMult = getSpeedMultiplier(research);
+  const outpost = outposts[bodyId];
+  const outpostActive = isOutpostActive(outpost);
+  const stationShield = getShieldStrength(modules, research);
 
   return (
     <Panel
@@ -74,13 +83,40 @@ function InspectorContent({ bodyId }: { bodyId: BodyId }) {
 
       {!isHome && (
         <>
+          <SectionTitle>{t('inspector.outpost')}</SectionTitle>
+          {outpostActive ? (
+            <div className="space-y-1 rounded-md border border-accent-red/25 bg-accent-red/[0.04] p-2">
+              <StatRow label={t('inspector.outpostTier')} value={`Tier ${outpost.level}`} tone="warn" />
+              <StatRow
+                label={t('inspector.outpostPower')}
+                value={estimateCombatPower(outpost.ships, createInitialResearch(), outpost.shield)}
+                tone="warn"
+              />
+              <StatRow label={t('inspector.outpostShield')} value={outpost.shield} />
+              <div className="flex items-baseline justify-between gap-2 py-0.5 text-xs">
+                <span className="text-slate-400">{t('inspector.outpostGarrison')}</span>
+                <span className="text-right font-mono text-[11px] text-slate-200">{formatShipList(outpost.ships)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                <span className="text-slate-400">{t('inspector.outpostBounty')}</span>
+                <CostList cost={outpost.loot} />
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-md border border-accent-green/25 bg-accent-green/[0.04] px-2.5 py-1.5 font-mono text-[11px] text-accent-green">
+              {t('inspector.outpostPacified', {
+                time: formatDuration((outpost?.rebuildAt ?? simTime) - simTime),
+              })}
+            </p>
+          )}
+
           <SectionTitle>{t('inspector.logistics')}</SectionTitle>
           <StatRow label={t('inspector.homeDistance')} value={t('units.distance', { value: formatDistance(homeDistance) })} />
           {SHIP_TYPES.map((type) => (
             <StatRow
               key={type}
               label={t('inspector.flightTime', { ship: shipName(type) })}
-              value={formatDuration(homeDistance / SHIPS[type].speed)}
+              value={formatDuration(homeDistance / (SHIPS[type].speed * speedMult))}
             />
           ))}
 
@@ -88,11 +124,17 @@ function InspectorContent({ bodyId }: { bodyId: BodyId }) {
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400">{t('inspector.harvestYield')}</span>
-              <CostList cost={scaleResources(body.harvestYield, 100, 'floor')} />
+              <CostList
+                cost={scaleResources(
+                  body.harvestYield,
+                  100 * getHarvestMultiplier(research) * (outpostActive ? 0.65 : 1),
+                  'floor',
+                )}
+              />
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-400">{t('inspector.surveyReward')}</span>
-              <CostList cost={body.surveyReward} />
+              <CostList cost={scaleResources(body.surveyReward, getSurveyMultiplier(research), 'floor')} />
             </div>
           </div>
         </>
@@ -102,7 +144,12 @@ function InspectorContent({ bodyId }: { bodyId: BodyId }) {
         <>
           <SectionTitle>{t('inspector.station')}</SectionTitle>
           <StatRow label={t('inspector.modules')} value={`${modules.length}/${STATION_SLOT_COUNT}`} />
-          <StatRow label={t('inspector.shield')} value={getShieldStrength(modules)} />
+          <StatRow label={t('inspector.shield')} value={stationShield} />
+          <StatRow
+            label={t('inspector.defensePower')}
+            value={estimateCombatPower(hangar, research, stationShield)}
+            tone="good"
+          />
           <StatRow
             label={t('resource.energy')}
             value={`${energy.produced}/${energy.consumed}`}
@@ -110,7 +157,7 @@ function InspectorContent({ bodyId }: { bodyId: BodyId }) {
           />
           <StatRow
             label={t('inspector.hangar')}
-            value={SHIP_TYPES.map((type) => `${hangar[type]} ${shipName(type)}`).join(' · ')}
+            value={formatShipList(hangar) || '0'}
           />
         </>
       )}
@@ -131,9 +178,16 @@ function InspectorContent({ bodyId }: { bodyId: BodyId }) {
             {t('inspector.viewStation')}
           </HudButton>
         ) : (
-          <HudButton className="flex-1" onClick={() => ui.openFleetDispatch(bodyId)}>
-            {t('inspector.sendFleet')}
-          </HudButton>
+          <>
+            <HudButton className="flex-1" onClick={() => ui.openFleetDispatch(bodyId, 'survey')}>
+              {t('inspector.sendFleet')}
+            </HudButton>
+            {outpostActive && (
+              <HudButton variant="amber" onClick={() => ui.openFleetDispatch(bodyId, 'attack')}>
+                ⚔ {t('inspector.strike')}
+              </HudButton>
+            )}
+          </>
         )}
       </div>
     </Panel>

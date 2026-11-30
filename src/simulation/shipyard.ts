@@ -9,9 +9,15 @@ export function getShipOrderCost(type: ShipType, count: number) {
   return scaleResources(SHIPS[type].cost, count);
 }
 
+export function isShipUnlocked(state: GameState, type: ShipType): boolean {
+  const req = SHIPS[type].requiredTech;
+  return !req || state.research[req.techId] >= req.level;
+}
+
 export function getShipOrderBlocker(state: GameState, type: ShipType, count: number): CommandError | null {
   if (!Number.isInteger(count) || count < 1 || count > MAX_SHIPS_PER_ORDER) return 'invalidCount';
   if (!hasShipyard(state)) return 'shipyardRequired';
+  if (!isShipUnlocked(state, type)) return 'techPrerequisiteMissing';
   if (state.shipyardQueue.length >= MAX_SHIPYARD_QUEUE) return 'queueFull';
   if (!canAfford(state.resources, getShipOrderCost(type, count))) return 'insufficientResources';
   return null;

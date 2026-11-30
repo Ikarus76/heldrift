@@ -1,6 +1,12 @@
 import { MAX_OFFLINE_SECONDS, advance, clamp, createInitialState } from '../simulation/index.ts';
 import { useGameStore } from './gameStore.ts';
-import { deleteSaves, loadGame, saveLocal, saveRemote, type SaveSource } from './persistence.ts';
+import {
+  deleteSaves,
+  loadAuthoritativeSession,
+  saveLocal,
+  syncRemoteSession,
+  type SaveSource,
+} from './persistence.ts';
 
 const TICK_INTERVAL_MS = 250;
 const AUTOSAVE_INTERVAL_MS = 10_000;
@@ -20,17 +26,18 @@ export function startGameSession(): Promise<SessionInfo> {
 }
 
 async function initialize(): Promise<SessionInfo> {
-  const { state: saved, source } = await loadGame();
-  let offlineSeconds = 0;
-  let game = createInitialState(Date.now());
+  const loaded = await loadAuthoritativeSession();
+  let offlineSeconds = loaded.offlineSeconds;
+  let game = loaded.state ?? createInitialState(Date.now());
 
-  if (saved) {
-    // Asynchronous gameplay: everything that happened while the tab was closed.
-    offlineSeconds = clamp((Date.now() - saved.lastUpdatedAt) / 1000, 0, MAX_OFFLINE_SECONDS);
-    game = { ...advance(saved, offlineSeconds), lastUpdatedAt: Date.now() };
+  if (loaded.source === 'local' && loaded.state) {
+    // Offline fallback: catch up locally when the authoritative server is unreachable.
+    offlineSeconds = clamp((Date.now() - loaded.state.lastUpdatedAt) / 1000, 0, MAX_OFFLINE_SECONDS);
+    game = { ...advance(loaded.state, offlineSeconds), lastUpdatedAt: Date.now() };
+    saveLocal(game);
   }
 
-  useGameStore.getState().hydrate(game);
+  useGameStore.getState().hydrate(game, loaded.source === 'remote' ? 'remote' : 'local');
 
   setInterval(() => useGameStore.getState().tick(), TICK_INTERVAL_MS);
   setInterval(() => void persistNow(), AUTOSAVE_INTERVAL_MS);
@@ -39,22 +46,29 @@ async function initialize(): Promise<SessionInfo> {
     if (document.visibilityState === 'hidden') void persistNow(true);
   });
 
-  return { source, offlineSeconds };
+  return { source: loaded.source, offlineSeconds };
 }
 
 export async function persistNow(keepalive = false): Promise<void> {
   const store = useGameStore.getState();
   if (store.status !== 'ready') return;
   store.tick();
-  const game = useGameStore.getState().game;
+  const { game, timeScale } = useGameStore.getState();
   store.setSaveStatus('saving');
   const localOk = saveLocal(game);
-  const remoteOk = await saveRemote(game, keepalive);
-  store.setSaveStatus(remoteOk ? 'remote' : localOk ? 'local' : 'error');
+  const remoteState = await syncRemoteSession(timeScale, keepalive);
+  if (remoteState) {
+    store.reconcileServerState(remoteState);
+  } else {
+    store.setSaveStatus(localOk ? 'local' : 'error');
+  }
 }
 
 export async function resetGameSession(): Promise<void> {
   await deleteSaves();
   useGameStore.getState().resetGame();
-  await persistNow();
+  const fresh = await loadAuthoritativeSession();
+  if (fresh.state) {
+    useGameStore.getState().hydrate(fresh.state, fresh.source === 'remote' ? 'remote' : 'local');
+  }
 }

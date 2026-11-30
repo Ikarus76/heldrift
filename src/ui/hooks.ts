@@ -15,6 +15,10 @@ export function useHotkeys(): void {
       const ui = useUiStore.getState();
       switch (event.key.toLowerCase()) {
         case 'escape':
+          if (ui.selectedReportId) {
+            ui.openBattleReport(null);
+            break;
+          }
           ui.selectBody(null);
           ui.setActivePanel(null);
           ui.focusSystem();
@@ -24,6 +28,9 @@ export function useHotkeys(): void {
           break;
         case 'y':
           ui.togglePanel('shipyard');
+          break;
+        case 'r':
+          ui.togglePanel('research');
           break;
         case 'f':
           ui.togglePanel('fleets');

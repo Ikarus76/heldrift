@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AdditiveBlending, BackSide, DoubleSide, type Group, type Mesh } from 'three';
-import { BODIES, getBodyPosition, type BodyId } from '../../simulation/index.ts';
+import { BODIES, getBodyPosition, isOutpostActive, type BodyId } from '../../simulation/index.ts';
+import { useGameStore } from '../../store/gameStore.ts';
 import { getRenderSimTime } from '../../store/simClock.ts';
 import { useUiStore } from '../../store/uiStore.ts';
 import { bodyName } from '../../i18n/names.ts';
 import { BODY_VISUALS } from '../bodyVisuals.ts';
 import { createPlanetGeometry } from '../utils/planetGeometry.ts';
+import { OutpostRing } from './OutpostRing.tsx';
 import { SelectionMarker } from './SelectionMarker.tsx';
 import { SceneLabel } from './SceneLabel.tsx';
 
@@ -26,6 +28,8 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
   const isHovered = useUiStore((s) => s.hoveredBodyId === bodyId);
   // In station view the planet's marker would cut through the close-up shot.
   const stationView = useUiStore((s) => s.cameraFocus.kind === 'station');
+  const outpost = useGameStore((s) => s.game.outposts[bodyId]);
+  const hasActiveOutpost = isOutpostActive(outpost);
 
   useFrame(() => {
     const time = getRenderSimTime();
@@ -92,6 +96,8 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
           </mesh>
         )}
       </group>
+
+      {hasActiveOutpost && <OutpostRing planetRadius={body.radius} level={outpost.level} />}
 
       {/* Generous invisible hit volume so small bodies are easy to click. */}
       <mesh onClick={handleClick} onPointerOver={handleOver} onPointerOut={handleOut}>

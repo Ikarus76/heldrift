@@ -1,13 +1,26 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import {
+  MAX_OFFLINE_SECONDS,
+  advance,
+  applyCommand,
+  clamp,
+  createInitialState,
+  migrateSave,
+  type GameState,
+} from '../src/simulation/index.ts';
 import { openDatabase } from './db.ts';
+import { parseGameCommand, parseTimeScale } from './validation.ts';
 
 // 8787 avoids the Hyper-V reserved port ranges on Windows (e.g. 2973-3072).
 const PORT = Number(process.env.HELIOS_API_PORT ?? 8787);
 const PLAYER_ID_PATTERN = /^[a-zA-Z0-9_-]{3,64}$/;
 const MAX_SAVE_BYTES = 1_000_000;
+/** Gaps longer than 30 s are treated as offline catch-up at 1× simulation speed. */
+const ACTIVE_SESSION_GAP_MS = 30_000;
 
 const db = openDatabase();
+const playerTimeScales = new Map<string, number>();
 const app = Fastify({ logger: { level: 'info' }, bodyLimit: MAX_SAVE_BYTES });
 
 await app.register(cors, { origin: true });
@@ -16,16 +29,131 @@ interface PlayerParams {
   playerId: string;
 }
 
-app.get('/api/health', async () => ({ status: 'ok', time: Date.now() }));
+function loadStoredState(playerId: string): GameState | null {
+  const record = db.getSave(playerId);
+  if (!record) return null;
+  try {
+    return migrateSave(JSON.parse(record.state) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+function advanceAuthoritativeState(
+  playerId: string,
+  stored: GameState,
+  now: number,
+): { state: GameState; offlineSeconds: number } {
+  const elapsedMs = Math.max(0, now - stored.lastUpdatedAt);
+  if (elapsedMs > ACTIVE_SESSION_GAP_MS) {
+    const offlineSeconds = clamp(elapsedMs / 1000, 0, MAX_OFFLINE_SECONDS);
+    playerTimeScales.set(playerId, 1);
+    return {
+      state: { ...advance(stored, offlineSeconds), lastUpdatedAt: now },
+      offlineSeconds,
+    };
+  }
+  const scale = playerTimeScales.get(playerId) ?? 1;
+  const dtSim = (elapsedMs / 1000) * scale;
+  return {
+    state: { ...advance(stored, dtSim), lastUpdatedAt: now },
+    offlineSeconds: 0,
+  };
+}
+
+function persistState(playerId: string, state: GameState): void {
+  db.putSave(playerId, JSON.stringify(state), state.lastUpdatedAt);
+}
+
+app.get('/api/health', async () => ({ status: 'ok', authoritative: true, time: Date.now() }));
+
+/* ------------------------------------------------------------------ */
+/* Phase 2: Server-authoritative simulation & command endpoints        */
+/* ------------------------------------------------------------------ */
+
+app.get<{ Params: PlayerParams }>('/api/game/:playerId', async (request, reply) => {
+  const { playerId } = request.params;
+  if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
+
+  const now = Date.now();
+  const stored = loadStoredState(playerId);
+  if (!stored) {
+    const fresh = createInitialState(now);
+    playerTimeScales.set(playerId, 1);
+    persistState(playerId, fresh);
+    return { playerId, state: fresh, offlineSeconds: 0, isNew: true };
+  }
+
+  const { state, offlineSeconds } = advanceAuthoritativeState(playerId, stored, now);
+  persistState(playerId, state);
+  return { playerId, state, offlineSeconds, isNew: false };
+});
+
+app.post<{ Params: PlayerParams; Body: { command?: unknown; timeScale?: unknown } }>(
+  '/api/game/:playerId/command',
+  async (request, reply) => {
+    const { playerId } = request.params;
+    if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
+
+    const command = parseGameCommand(request.body?.command);
+    if (!command) return reply.code(400).send({ error: 'invalid command payload' });
+
+    const now = Date.now();
+    const stored = loadStoredState(playerId) ?? createInitialState(now);
+    const { state: current } = advanceAuthoritativeState(playerId, stored, now);
+
+    const nextScale = parseTimeScale(request.body?.timeScale);
+    if (nextScale !== undefined) playerTimeScales.set(playerId, nextScale);
+
+    const result = applyCommand(current, command);
+    if (!result.ok) {
+      persistState(playerId, current);
+      return reply.code(422).send({ ok: false, error: result.error, state: current });
+    }
+
+    const updated: GameState = { ...result.state, lastUpdatedAt: now };
+    persistState(playerId, updated);
+    return { ok: true, state: updated };
+  },
+);
+
+app.post<{ Params: PlayerParams; Body: { timeScale?: unknown } }>(
+  '/api/game/:playerId/sync',
+  async (request, reply) => {
+    const { playerId } = request.params;
+    if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
+
+    const now = Date.now();
+    const stored = loadStoredState(playerId) ?? createInitialState(now);
+    const { state } = advanceAuthoritativeState(playerId, stored, now);
+
+    const nextScale = parseTimeScale(request.body?.timeScale);
+    if (nextScale !== undefined) playerTimeScales.set(playerId, nextScale);
+
+    persistState(playerId, state);
+    return { ok: true, state };
+  },
+);
+
+app.delete<{ Params: PlayerParams }>('/api/game/:playerId', async (request, reply) => {
+  const { playerId } = request.params;
+  if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
+  playerTimeScales.delete(playerId);
+  db.deleteSave(playerId);
+  return { ok: true };
+});
+
+/* ------------------------------------------------------------------ */
+/* Legacy / offline-import save endpoints                              */
+/* ------------------------------------------------------------------ */
 
 app.get<{ Params: PlayerParams }>('/api/saves/:playerId', async (request, reply) => {
   const { playerId } = request.params;
   if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
 
-  const record = db.getSave(playerId);
-  // 204 instead of 404: "no save yet" is a normal state, not an error.
-  if (!record) return reply.code(204).send();
-  return { playerId, updatedAt: record.updatedAt, state: JSON.parse(record.state) as unknown };
+  const migrated = loadStoredState(playerId);
+  if (!migrated) return reply.code(204).send();
+  return { playerId, updatedAt: migrated.lastUpdatedAt, state: migrated };
 });
 
 app.put<{ Params: PlayerParams; Body: { state?: unknown } }>(
@@ -33,12 +161,13 @@ app.put<{ Params: PlayerParams; Body: { state?: unknown } }>(
   async (request, reply) => {
     const { playerId } = request.params;
     if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
-    if (!request.body || typeof request.body.state !== 'object' || request.body.state === null) {
-      return reply.code(400).send({ error: 'body must be { state: object }' });
-    }
+
+    const migrated = migrateSave(request.body?.state);
+    if (!migrated) return reply.code(400).send({ error: 'invalid save state' });
 
     const updatedAt = Date.now();
-    db.putSave(playerId, JSON.stringify(request.body.state), updatedAt);
+    const state: GameState = { ...migrated, lastUpdatedAt: updatedAt };
+    persistState(playerId, state);
     return { ok: true, updatedAt };
   },
 );
@@ -46,6 +175,7 @@ app.put<{ Params: PlayerParams; Body: { state?: unknown } }>(
 app.delete<{ Params: PlayerParams }>('/api/saves/:playerId', async (request, reply) => {
   const { playerId } = request.params;
   if (!PLAYER_ID_PATTERN.test(playerId)) return reply.code(400).send({ error: 'invalid playerId' });
+  playerTimeScales.delete(playerId);
   db.deleteSave(playerId);
   return { ok: true };
 });
@@ -59,4 +189,4 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 await app.listen({ port: PORT, host: '127.0.0.1' });
-app.log.info(`HELIOS DRIFT API ready (db: ${db.path})`);
+app.log.info(`HELIOS DRIFT authoritative API ready (db: ${db.path})`);
