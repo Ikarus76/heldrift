@@ -3,6 +3,8 @@ import {
   advance,
   applyCommand,
   createInitialState,
+  type BodyId,
+  type ColonySpecialization,
   type CommandError,
   type DispatchOrder,
   type GameCommand,
@@ -36,6 +38,11 @@ interface GameStore {
   startResearch: (techId: TechId) => CommandError | null;
   cancelResearch: () => CommandError | null;
   launchFleet: (order: DispatchOrder) => CommandError | null;
+  upgradeColony: (bodyId: BodyId) => CommandError | null;
+  setColonySpecialization: (bodyId: BodyId, specialization: ColonySpecialization) => CommandError | null;
+  configureTradeRoute: (colonyBodyId: BodyId, freighters: number, enabled: boolean) => CommandError | null;
+  dispatchTradeRouteNow: (colonyBodyId: BodyId) => CommandError | null;
+  removeTradeRoute: (colonyBodyId: BodyId) => CommandError | null;
   setTimeScale: (scale: TimeScale) => void;
   setSaveStatus: (status: SaveStatus) => void;
   resetGame: () => void;
@@ -109,6 +116,13 @@ export const useGameStore = create<GameStore>()((set, get) => {
     startResearch: (techId) => executeCommand({ type: 'startResearch', techId }),
     cancelResearch: () => executeCommand({ type: 'cancelResearch' }),
     launchFleet: (order) => executeCommand({ type: 'dispatchFleet', order }),
+    upgradeColony: (bodyId) => executeCommand({ type: 'upgradeColony', bodyId }),
+    setColonySpecialization: (bodyId, specialization) =>
+      executeCommand({ type: 'setColonySpecialization', bodyId, specialization }),
+    configureTradeRoute: (colonyBodyId, freighters, enabled) =>
+      executeCommand({ type: 'configureTradeRoute', colonyBodyId, freighters, enabled }),
+    dispatchTradeRouteNow: (colonyBodyId) => executeCommand({ type: 'dispatchTradeRouteNow', colonyBodyId }),
+    removeTradeRoute: (colonyBodyId) => executeCommand({ type: 'removeTradeRoute', colonyBodyId }),
 
     setTimeScale: (scale) => {
       get().tick();

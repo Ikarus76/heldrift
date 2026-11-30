@@ -1,3 +1,10 @@
+import {
+  configureTradeRoute,
+  dispatchTradeRouteNow,
+  removeTradeRoute,
+  setColonySpecialization,
+  upgradeColony,
+} from './colonies.ts';
 import { queueModule } from './construction.ts';
 import { dispatchFleet } from './fleets.ts';
 import { cancelResearch, startResearch } from './research.ts';
@@ -20,5 +27,15 @@ export function applyCommand(state: GameState, command: GameCommand): CommandRes
       return cancelResearch(state);
     case 'dispatchFleet':
       return dispatchFleet(state, command.order);
+    case 'upgradeColony':
+      return upgradeColony(state, command.bodyId);
+    case 'setColonySpecialization':
+      return setColonySpecialization(state, command.bodyId, command.specialization);
+    case 'configureTradeRoute':
+      return configureTradeRoute(state, command.colonyBodyId, command.freighters, command.enabled);
+    case 'dispatchTradeRouteNow':
+      return dispatchTradeRouteNow(state, command.colonyBodyId);
+    case 'removeTradeRoute':
+      return removeTradeRoute(state, command.colonyBodyId);
   }
 }

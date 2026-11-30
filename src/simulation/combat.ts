@@ -44,12 +44,12 @@ import {
   type Vec3,
 } from './types.ts';
 
-/** Screening order: light escorts take fire first; cargo freighters are screened last. */
-const TARGET_PRIORITY: readonly ShipType[] = ['scout', 'corvette', 'frigate', 'freighter'];
+/** Screening order: light escorts take fire first; cargo freighters and colony arks are screened last. */
+const TARGET_PRIORITY: readonly ShipType[] = ['scout', 'corvette', 'frigate', 'freighter', 'colonyShip'];
 const STATION_TURRET_FIREPOWER_RATIO = 0.08;
 
 export function emptyShips(): ShipCounts {
-  return { scout: 0, freighter: 0, corvette: 0, frigate: 0 };
+  return { scout: 0, freighter: 0, corvette: 0, frigate: 0, colonyShip: 0 };
 }
 
 export function countAllShips(ships: ShipCounts): number {
@@ -263,7 +263,7 @@ export function appendBattleReport(state: GameState, report: BattleReport): Game
 /* ------------------------------------------------------------------ */
 
 export function rebuildOutpost(state: GameState, bodyId: BodyId): GameState {
-  if (bodyId === 'aurora') return state;
+  if (bodyId === 'aurora' || state.colonies[bodyId]) return state;
   const template = OUTPOST_TEMPLATES[bodyId];
   const current = state.outposts[bodyId];
   if (!template || !current) return state;
@@ -285,12 +285,12 @@ export function rebuildOutpost(state: GameState, bodyId: BodyId): GameState {
 
 function buildRaiderSquadron(simTime: SimSeconds, outpostLevel: number): ShipCounts {
   if (simTime < 650 || outpostLevel <= 1) {
-    return { scout: 3, freighter: 0, corvette: 1, frigate: 0 };
+    return { scout: 3, freighter: 0, corvette: 1, frigate: 0, colonyShip: 0 };
   }
   if (simTime < 1400 || outpostLevel === 2) {
-    return { scout: 4, freighter: 0, corvette: 2, frigate: 0 };
+    return { scout: 4, freighter: 0, corvette: 2, frigate: 0, colonyShip: 0 };
   }
-  return { scout: 4, freighter: 0, corvette: 3, frigate: 1 };
+  return { scout: 4, freighter: 0, corvette: 3, frigate: 1, colonyShip: 0 };
 }
 
 function getHostileSquadronSpeed(ships: ShipCounts): number {

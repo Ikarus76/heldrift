@@ -1,10 +1,12 @@
 import {
   BODY_IDS,
-  MISSION_TYPES,
+  COLONY_SPECIALIZATIONS,
+  DISPATCHABLE_MISSIONS,
   MODULE_TYPES,
   SHIP_TYPES,
   TECH_IDS,
   type BodyId,
+  type ColonySpecialization,
   type GameCommand,
   type MissionType,
   type ModuleType,
@@ -18,7 +20,8 @@ const VALID_BODIES = new Set<string>(BODY_IDS);
 const VALID_MODULES = new Set<string>(MODULE_TYPES);
 const VALID_SHIPS = new Set<string>(SHIP_TYPES);
 const VALID_TECHS = new Set<string>(TECH_IDS);
-const VALID_MISSIONS = new Set<string>(MISSION_TYPES);
+const VALID_MISSIONS = new Set<string>(DISPATCHABLE_MISSIONS);
+const VALID_SPECIALIZATIONS = new Set<string>(COLONY_SPECIALIZATIONS);
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -75,6 +78,38 @@ export function parseGameCommand(value: unknown): GameCommand | null {
         },
       };
     }
+
+    case 'upgradeColony':
+      if (typeof value.bodyId !== 'string' || !VALID_BODIES.has(value.bodyId)) return null;
+      return { type: 'upgradeColony', bodyId: value.bodyId as BodyId };
+
+    case 'setColonySpecialization':
+      if (typeof value.bodyId !== 'string' || !VALID_BODIES.has(value.bodyId)) return null;
+      if (typeof value.specialization !== 'string' || !VALID_SPECIALIZATIONS.has(value.specialization)) return null;
+      return {
+        type: 'setColonySpecialization',
+        bodyId: value.bodyId as BodyId,
+        specialization: value.specialization as ColonySpecialization,
+      };
+
+    case 'configureTradeRoute':
+      if (typeof value.colonyBodyId !== 'string' || !VALID_BODIES.has(value.colonyBodyId)) return null;
+      if (typeof value.freighters !== 'number' || !Number.isInteger(value.freighters)) return null;
+      if (typeof value.enabled !== 'boolean') return null;
+      return {
+        type: 'configureTradeRoute',
+        colonyBodyId: value.colonyBodyId as BodyId,
+        freighters: value.freighters,
+        enabled: value.enabled,
+      };
+
+    case 'dispatchTradeRouteNow':
+      if (typeof value.colonyBodyId !== 'string' || !VALID_BODIES.has(value.colonyBodyId)) return null;
+      return { type: 'dispatchTradeRouteNow', colonyBodyId: value.colonyBodyId as BodyId };
+
+    case 'removeTradeRoute':
+      if (typeof value.colonyBodyId !== 'string' || !VALID_BODIES.has(value.colonyBodyId)) return null;
+      return { type: 'removeTradeRoute', colonyBodyId: value.colonyBodyId as BodyId };
 
     default:
       return null;

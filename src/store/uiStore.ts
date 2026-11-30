@@ -8,7 +8,7 @@ export type CameraFocus =
   | { kind: 'fleet'; fleetId: string }
   | { kind: 'hostileFleet'; fleetId: string };
 
-export type DockPanel = 'station' | 'shipyard' | 'research' | 'fleets';
+export type DockPanel = 'station' | 'shipyard' | 'research' | 'colonies' | 'fleets';
 export type ToastTone = 'info' | 'success' | 'error';
 
 export interface Toast {

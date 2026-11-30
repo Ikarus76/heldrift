@@ -29,6 +29,7 @@ export interface Vec3 {
 
 export const BODY_IDS = ['cinder', 'aurora', 'kessler', 'tethys', 'nyx'] as const;
 export type BodyId = (typeof BODY_IDS)[number];
+export type ColonizableBodyId = Exclude<BodyId, 'aurora'>;
 export type BodyKind = 'lavaWorld' | 'terranWorld' | 'asteroidBelt' | 'gasGiant' | 'iceWorld';
 
 /** Keplerian orbital elements. Angles are in radians, the period in sim seconds. */
@@ -145,7 +146,7 @@ export interface ResearchJob {
 /* Ships & fleets                                                      */
 /* ------------------------------------------------------------------ */
 
-export const SHIP_TYPES = ['scout', 'freighter', 'corvette', 'frigate'] as const;
+export const SHIP_TYPES = ['scout', 'freighter', 'corvette', 'frigate', 'colonyShip'] as const;
 export type ShipType = (typeof SHIP_TYPES)[number];
 export type ShipCounts = Record<ShipType, number>;
 
@@ -175,8 +176,11 @@ export interface ShipJob {
   currentStart: SimSeconds | null;
 }
 
-export const MISSION_TYPES = ['survey', 'harvest', 'attack'] as const;
+export const MISSION_TYPES = ['survey', 'harvest', 'attack', 'colonize', 'transport'] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
+/** Missions manually selectable in the Dispatch Fleet menu. */
+export const DISPATCHABLE_MISSIONS = ['survey', 'harvest', 'attack', 'colonize'] as const;
+export type DispatchableMission = (typeof DISPATCHABLE_MISSIONS)[number];
 export type FleetPhase = 'outbound' | 'returning';
 
 export interface Fleet {
@@ -199,12 +203,50 @@ export interface Fleet {
   speed: number;
   cargo: ResourceAmounts;
   fuelPaid: number;
+  /** Present when this fleet belongs to an automated freighter convoy route. */
+  routeId?: string;
 }
 
 export interface DispatchOrder {
   targetBodyId: BodyId;
   mission: MissionType;
   ships: ShipCounts;
+}
+
+/* ------------------------------------------------------------------ */
+/* Colonies & automated freighter convoy routes                        */
+/* ------------------------------------------------------------------ */
+
+export const COLONY_SPECIALIZATIONS = ['extraction', 'telemetry', 'bastion'] as const;
+export type ColonySpecialization = (typeof COLONY_SPECIALIZATIONS)[number];
+
+export interface ColonyUpgradeJob {
+  targetLevel: number;
+  cost: ResourceAmounts;
+  duration: SimSeconds;
+  startTime: SimSeconds;
+}
+
+export interface Colony {
+  bodyId: BodyId;
+  foundedAt: SimSeconds;
+  level: number;
+  specialization: ColonySpecialization;
+  /** Resources extracted into the local orbital depot awaiting convoy pickup. */
+  storage: ResourceAmounts;
+  upgradeJob: ColonyUpgradeJob | null;
+}
+
+export interface TradeRoute {
+  id: string;
+  colonyBodyId: BodyId;
+  /** Dedicated freighters assigned to this route (held outside the hangar). */
+  freighters: number;
+  enabled: boolean;
+  /** Next sim timestamp at which the route checks whether to launch a convoy. */
+  nextDispatchAt: SimSeconds;
+  /** Cumulative resources delivered to the home station. */
+  totalDelivered: ResourceAmounts;
 }
 
 /* ------------------------------------------------------------------ */
@@ -280,6 +322,9 @@ export type GameEvent = { id: string; simTime: SimSeconds } & (
   | { type: 'fleetDispatched'; bodyId: BodyId; mission: MissionType }
   | { type: 'fleetArrived'; bodyId: BodyId; mission: MissionType }
   | { type: 'fleetReturned'; bodyId: BodyId; resources: ResourceAmounts }
+  | { type: 'colonyFounded'; bodyId: BodyId }
+  | { type: 'colonyUpgraded'; bodyId: BodyId; level: number }
+  | { type: 'convoyDelivered'; bodyId: BodyId; resources: ResourceAmounts }
   | { type: 'raidIncoming'; originBodyId: BodyId; arrivalTime: SimSeconds }
   | { type: 'battleResolved'; reportId: string; bodyId: BodyId; kind: BattleKind; outcome: BattleOutcome }
   | { type: 'outpostRegrouped'; bodyId: BodyId }
@@ -303,6 +348,8 @@ export interface GameState {
   researchQueue: ResearchJob | null;
   hangar: ShipCounts;
   fleets: Fleet[];
+  colonies: Partial<Record<BodyId, Colony>>;
+  tradeRoutes: TradeRoute[];
   outposts: Partial<Record<BodyId, HostileOutpost>>;
   hostileFleets: HostileFleet[];
   nextRaidAt: SimSeconds;
@@ -320,7 +367,12 @@ export type GameCommand =
   | { type: 'buildShips'; shipType: ShipType; count: number }
   | { type: 'startResearch'; techId: TechId }
   | { type: 'cancelResearch' }
-  | { type: 'dispatchFleet'; order: DispatchOrder };
+  | { type: 'dispatchFleet'; order: DispatchOrder }
+  | { type: 'upgradeColony'; bodyId: BodyId }
+  | { type: 'setColonySpecialization'; bodyId: BodyId; specialization: ColonySpecialization }
+  | { type: 'configureTradeRoute'; colonyBodyId: BodyId; freighters: number; enabled: boolean }
+  | { type: 'dispatchTradeRouteNow'; colonyBodyId: BodyId }
+  | { type: 'removeTradeRoute'; colonyBodyId: BodyId };
 
 export type CommandError =
   | 'insufficientResources'
@@ -338,6 +390,13 @@ export type CommandError =
   | 'techPrerequisiteMissing'
   | 'modulePrerequisiteMissing'
   | 'fleetLimitReached'
-  | 'outpostAlreadyCleared';
+  | 'outpostAlreadyCleared'
+  | 'alreadyColonized'
+  | 'outpostBlockingColonization'
+  | 'colonyShipRequired'
+  | 'colonyNotFound'
+  | 'colonyUpgradeBusy'
+  | 'maxColonyLevelReached'
+  | 'routeBusy';
 
 export type CommandResult = { ok: true; state: GameState } | { ok: false; error: CommandError };

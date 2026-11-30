@@ -1,3 +1,9 @@
+import {
+  accumulateColonyStorage,
+  completeColonyUpgrade,
+  isRouteConvoyInFlight,
+  processTradeRouteTick,
+} from './colonies.ts';
 import { maybeLaunchRaid, rebuildOutpost, resolveHostileRaidArrival } from './combat.ts';
 import { MAX_EVENTS_PER_ADVANCE } from './constants.ts';
 import { completeActiveConstruction, getConstructionEndTime } from './construction.ts';
@@ -13,7 +19,7 @@ interface ScheduledEvent {
   apply: (state: GameState) => GameState;
 }
 
-/** Earliest pending event across construction, shipyard, research, fleets, outposts & raids. */
+/** Earliest pending event across construction, shipyard, research, colonies, convoys, fleets & raids. */
 function findNextEvent(state: GameState): ScheduledEvent | null {
   const candidates: ScheduledEvent[] = [];
 
@@ -38,9 +44,26 @@ function findNextEvent(state: GameState): ScheduledEvent | null {
   }
 
   for (const bodyId of BODY_IDS) {
+    const colony = state.colonies[bodyId];
+    if (colony?.upgradeJob) {
+      candidates.push({
+        time: colony.upgradeJob.startTime + colony.upgradeJob.duration,
+        apply: (s) => completeColonyUpgrade(s, bodyId),
+      });
+    }
+
     const outpost = state.outposts[bodyId];
-    if (outpost && outpost.rebuildAt !== null) {
+    if (outpost && outpost.rebuildAt !== null && !colony) {
       candidates.push({ time: outpost.rebuildAt, apply: (s) => rebuildOutpost(s, bodyId) });
+    }
+  }
+
+  for (const route of state.tradeRoutes) {
+    if (route.enabled && !isRouteConvoyInFlight(state, route.id)) {
+      candidates.push({
+        time: route.nextDispatchAt,
+        apply: (s) => processTradeRouteTick(s, route.id),
+      });
     }
   }
 
@@ -55,14 +78,15 @@ function findNextEvent(state: GameState): ScheduledEvent | null {
 function accumulateResources(state: GameState, dt: SimSeconds): GameState {
   if (dt <= 0) return state;
   const { rates } = getProductionReport(state.modules, state.research);
-  return { ...state, resources: addResources(state.resources, rates, dt) };
+  const withStation = { ...state, resources: addResources(state.resources, rates, dt) };
+  return accumulateColonyStorage(withStation, dt);
 }
 
 /**
  * The tick function. Advances the game by `dt` sim seconds using event-driven
- * integration: resources are integrated piecewise between events, so the result
- * is identical whether the game advances in 250 ms steps or in one large
- * offline catch-up step. Pure: never mutates the input state.
+ * integration: resources and colony depots are integrated piecewise between
+ * events, so the result is identical whether the game advances in 250 ms steps
+ * or in one large offline catch-up step. Pure: never mutates the input state.
  */
 export function advance(state: GameState, dt: SimSeconds): GameState {
   if (!(dt > 0)) return state;

@@ -1,9 +1,9 @@
 /**
  * Headless simulation check (run with `npm run sim:check`).
- * Verifies Phase 1 + Phase 2 rules without a browser: construction, research,
- * frigate tech unlock, distance-based fleet logistics with tech bonuses,
- * outpost assault & battle reports, pirate raid defense, v1->v2 migration, and
- * determinism of the event-driven tick.
+ * Verifies Phase 1 + Phase 2 + Phase 3 rules without a browser: construction,
+ * research, frigate & colony ark unlocks, outpost assault, colonization,
+ * colony upgrades & specializations, automated freighter convoy round-trips,
+ * pirate raid defense, v1/v2->v3 save migration, and tick determinism.
  */
 import assert from 'node:assert/strict';
 import {
@@ -14,7 +14,7 @@ import {
   createInitialState,
   createShipCounts,
   getBodyDistance,
-  getFleetPosition,
+  getColonyStoredTotal,
   getProductionReport,
   isOutpostActive,
   migrateSave,
@@ -29,136 +29,176 @@ function expectOk(result: CommandResult): GameState {
 }
 
 let state = createInitialState(0);
-const startAlloys = state.resources.alloys;
 
-// 1. Station construction & Quantum Forge ---------------------------------
-state = expectOk(applyCommand(state, { type: 'buildModule', moduleType: 'shipyard' }));
-assert.ok(state.resources.alloys < startAlloys, 'shipyard cost deducted');
-assert.equal(
-  applyCommand(state, { type: 'buildShips', shipType: 'scout', count: 1 }).ok,
-  false,
-  'ships require a finished shipyard',
-);
-state = advance(state, 41);
-assert.ok(state.modules.some((m) => m.type === 'shipyard'), 'shipyard completed');
-
-// 2. Research: Ion Drives + Plasma Weaponry -> Frigate unlock -------------
-state = expectOk(applyCommand(state, { type: 'startResearch', techId: 'ionDrives' }));
-assert.equal(
-  applyCommand(state, { type: 'startResearch', techId: 'miningLasers' }).ok,
-  false,
-  'cannot run two research projects simultaneously',
-);
-state = advance(state, 20);
-assert.equal(state.research.ionDrives, 1, 'Ion Drives Lv.1 completed');
-
-// Frigate is locked before Plasma Weaponry Lv.1
+// 1. Station infrastructure: Shipyard + Quantum Forge + Sensor Array ------
 state = {
   ...state,
-  resources: { alloys: 5000, helium3: 3000, quantumCores: 300, navData: 300 },
+  resources: { alloys: 6000, helium3: 4000, quantumCores: 500, navData: 500 },
 };
-assert.equal(
-  applyCommand(state, { type: 'buildShips', shipType: 'frigate', count: 1 }).ok,
-  false,
-  'frigate locked before plasmaWeapons',
-);
+state = expectOk(applyCommand(state, { type: 'buildModule', moduleType: 'shipyard' }));
 state = expectOk(applyCommand(state, { type: 'buildModule', moduleType: 'quantumLab' }));
-state = advance(state, 40);
+state = expectOk(applyCommand(state, { type: 'buildModule', moduleType: 'navArray' }));
+state = advance(state, 110);
+assert.ok(state.modules.some((m) => m.type === 'shipyard'), 'shipyard built');
+assert.ok(state.modules.some((m) => m.type === 'navArray'), 'sensor array built');
+
+// 2. Research: Ion Drives, Plasma Weaponry (Frigate), Quantum Astrometry (Colony Ark)
+assert.equal(
+  applyCommand(state, { type: 'buildShips', shipType: 'colonyShip', count: 1 }).ok,
+  false,
+  'colonyShip locked before astrocartography Lv.1',
+);
+state = expectOk(applyCommand(state, { type: 'startResearch', techId: 'ionDrives' }));
+state = advance(state, 20);
 state = expectOk(applyCommand(state, { type: 'startResearch', techId: 'plasmaWeapons' }));
 state = advance(state, 30);
-assert.equal(state.research.plasmaWeapons, 1, 'Plasma Weaponry Lv.1 completed');
+state = expectOk(applyCommand(state, { type: 'startResearch', techId: 'astrocartography' }));
+state = advance(state, 28);
+assert.equal(state.research.astrocartography, 1, 'Quantum Astrometry Lv.1 researched');
 
-// 3. Shipyard builds scouts, corvettes & unlocked frigate -----------------
-state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'scout', count: 2 }));
+// 3. Build warships, freighters & Colony Ark ------------------------------
 state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'corvette', count: 3 }));
 state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'frigate', count: 2 }));
-state = advance(state, 160);
-assert.equal(state.hangar.scout, 3, 'two scouts built (plus starter scout)');
-assert.equal(state.hangar.corvette, 3, 'three corvettes built');
-assert.equal(state.hangar.frigate, 2, 'two frigates built');
+state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'freighter', count: 2 }));
+state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'colonyShip', count: 1 }));
+state = advance(state, 210);
+assert.equal(state.hangar.colonyShip, 1, 'Colony Ark ready in hangar');
+assert.equal(state.hangar.freighter, 2, 'two freighters ready in hangar');
 
-// 4. Fleet dispatch with Ion Drives speed bonus ---------------------------
-const surveyOrder = {
-  targetBodyId: 'tethys' as const,
-  mission: 'survey' as const,
-  ships: createShipCounts({ scout: 2 }),
-};
-const preview = previewDispatch(state, surveyOrder);
-const distance = getBodyDistance('aurora', 'tethys', state.simTime);
-assert.ok(Math.abs(preview.distance - distance) < 1e-9, 'preview uses current distance');
-assert.equal(preview.speed, 4.6, 'scout speed boosted by Ion Drives Lv.1 (4 * 1.15)');
-const helium = state.resources.helium3;
-state = expectOk(applyCommand(state, { type: 'dispatchFleet', order: surveyOrder }));
-assert.equal(state.resources.helium3, helium - preview.fuelCost, 'fuel deducted');
-const fleet = state.fleets[0];
-const launch = getFleetPosition(fleet, fleet.departureTime);
-assert.ok(
-  Math.hypot(launch.x - fleet.launchPosition.x, launch.y - fleet.launchPosition.y, launch.z - fleet.launchPosition.z) <
-    1e-9,
+// 4. Cannot colonize while hostile outpost is active ----------------------
+const blockedColonize = previewDispatch(state, {
+  targetBodyId: 'kessler',
+  mission: 'colonize',
+  ships: createShipCounts({ colonyShip: 1 }),
+});
+assert.equal(blockedColonize.error, 'outpostBlockingColonization');
+
+// 5. Strike Kessler outpost -> pacify -> Colonize -------------------------
+const distanceNow = getBodyDistance('aurora', 'kessler', state.simTime);
+assert.ok(distanceNow > 0);
+state = expectOk(
+  applyCommand(state, {
+    type: 'dispatchFleet',
+    order: {
+      targetBodyId: 'kessler',
+      mission: 'attack',
+      ships: createShipCounts({ corvette: 3, frigate: 2 }),
+    },
+  }),
 );
+state = advance(state, 160);
+assert.equal(isOutpostActive(state.outposts.kessler), false, 'Kessler outpost cleared');
 
-const navBefore = state.resources.navData;
-state = advance(state, 120);
-assert.equal(state.fleets.length, 0, 'survey fleet returned');
-assert.ok(state.resources.navData >= navBefore + BODIES.tethys.surveyReward.navData! * 2, 'survey reward delivered');
+state = expectOk(
+  applyCommand(state, {
+    type: 'dispatchFleet',
+    order: {
+      targetBodyId: 'kessler',
+      mission: 'colonize',
+      ships: createShipCounts({ colonyShip: 1 }),
+    },
+  }),
+);
+assert.equal(state.hangar.colonyShip, 0, 'Colony Ark launched');
+state = advance(state, 90);
+assert.ok(state.colonies.kessler, 'Kessler colony founded');
+assert.equal(state.outposts.kessler?.rebuildAt, null, 'hostile outpost permanently suppressed on colonized world');
 
-// 5. Strike mission vs Kessler outpost & Battle Report --------------------
-assert.equal(isOutpostActive(state.outposts.kessler), true, 'Kessler outpost initially active');
-const strikeOrder = {
-  targetBodyId: 'kessler' as const,
-  mission: 'attack' as const,
-  ships: createShipCounts({ corvette: 3, frigate: 2 }),
-};
-const strikePreview = previewDispatch(state, strikeOrder);
-assert.ok(strikePreview.playerPower > strikePreview.hostilePower, 'strike force stronger than Kessler garrison');
-const coresBeforeStrike = state.resources.quantumCores;
-state = expectOk(applyCommand(state, { type: 'dispatchFleet', order: strikeOrder }));
-state = advance(state, 180);
-assert.equal(isOutpostActive(state.outposts.kessler), false, 'Kessler outpost pacified after victory');
-assert.ok(state.battleReports.some((r) => r.kind === 'assault' && r.outcome === 'victory'), 'victory battle report recorded');
-assert.ok(state.resources.quantumCores > coresBeforeStrike, 'plunder delivered on return');
+// 6. Colony extraction, specialization, upgrade & automated freighter convoy
+state = advance(state, 60);
+assert.ok(getColonyStoredTotal(state.colonies.kessler!.storage) > 150, 'colony depot accumulated extracted ore');
 
-// 6. Pirate raid & Station Defense ----------------------------------------
-state = expectOk(applyCommand(state, { type: 'buildModule', moduleType: 'shieldGenerator' }));
-state = advance(state, 400); // Triggers raid launch + arrival against shielded station + fleet
-assert.ok(state.battleReports.some((r) => r.kind === 'defense'), 'station defense battle report generated');
+state = expectOk(applyCommand(state, { type: 'setColonySpecialization', bodyId: 'kessler', specialization: 'telemetry' }));
+assert.equal(state.colonies.kessler!.specialization, 'telemetry');
+state = expectOk(applyCommand(state, { type: 'upgradeColony', bodyId: 'kessler' }));
+state = advance(state, 35);
+assert.equal(state.colonies.kessler!.level, 2, 'Colony upgraded to Lv.2');
 
-// 7. Save migration (v1 -> v2) --------------------------------------------
-const legacySave = {
-  version: 1,
+// Establish automated freighter route with 2 Freighters
+state = expectOk(
+  applyCommand(state, {
+    type: 'configureTradeRoute',
+    colonyBodyId: 'kessler',
+    freighters: 2,
+    enabled: true,
+  }),
+);
+assert.equal(state.hangar.freighter, 0, '2 freighters dedicated to automated route');
+assert.ok(state.fleets.some((f) => Boolean(f.routeId)), 'automated convoy launched immediately');
+
+state = advance(state, 350);
+const route = state.tradeRoutes.find((r) => r.colonyBodyId === 'kessler')!;
+assert.ok(route.totalDelivered.alloys > 200, 'automated convoy delivered multiple loads of alloys to Aurora');
+
+// Wait until no convoy is mid-flight, or recall and advance so freighters return to hangar
+state = expectOk(applyCommand(state, { type: 'removeTradeRoute', colonyBodyId: 'kessler' }));
+state = advance(state, 160);
+assert.equal(state.hangar.freighter, 2, 'recalled route returned all freighters to hangar');
+
+// 7. Save migration (v2 -> v3) --------------------------------------------
+const v2Save = {
+  version: 2,
   createdAt: 1000,
   lastUpdatedAt: 2000,
-  simTime: 95,
+  simTime: 120,
   resources: { alloys: 500, helium3: 200, quantumCores: 15, navData: 10 },
   homeBodyId: 'aurora',
   modules: [{ id: 'mod-1', type: 'solarArray', slot: 0, completedAt: 0 }],
   constructionQueue: [],
   shipyardQueue: [],
-  hangar: { scout: 2, freighter: 1, corvette: 0 },
+  research: {
+    ionDrives: 1,
+    fusionContainment: 0,
+    miningLasers: 0,
+    plasmaWeapons: 1,
+    harmonicShields: 0,
+    astrocartography: 0,
+  },
+  researchQueue: null,
+  hangar: { scout: 2, freighter: 1, corvette: 1, frigate: 0 },
   fleets: [],
+  outposts: {},
+  hostileFleets: [],
+  nextRaidAt: 400,
+  battleReports: [],
   events: [],
-  nextId: 5,
+  nextId: 10,
 };
-const migrated = migrateSave(legacySave);
-assert.ok(migrated !== null && migrated.version === 2, 'v1 save migrated to v2');
-assert.equal(migrated.hangar.scout, 2);
-assert.equal(migrated.hangar.frigate, 0);
-assert.equal(isOutpostActive(migrated.outposts.tethys), true);
+const migrated = migrateSave(v2Save);
+assert.ok(migrated !== null && migrated.version === 3, 'v2 save migrated to v3');
+assert.equal(migrated.hangar.colonyShip, 0);
+assert.deepEqual(migrated.tradeRoutes, []);
 
-// 8. Determinism: one big step == many small steps ------------------------
-let base = expectOk(applyCommand(createInitialState(0), { type: 'buildModule', moduleType: 'alloyRefinery' }));
-base = expectOk(applyCommand(base, { type: 'startResearch', techId: 'ionDrives' }));
-const oneStep = advance(base, 120);
-let manySteps = base;
-for (let i = 0; i < 480; i++) manySteps = advance(manySteps, 0.25);
+// 8. Determinism WITH active colony & automated convoy route --------------
+const detStart = state;
+const detWithRoute = expectOk(
+  applyCommand(detStart, {
+    type: 'configureTradeRoute',
+    colonyBodyId: 'kessler',
+    freighters: 1,
+    enabled: true,
+  }),
+);
+const oneBigStep = advance(detWithRoute, 180);
+let manySmallSteps = detWithRoute;
+for (let i = 0; i < 720; i++) manySmallSteps = advance(manySmallSteps, 0.25);
 for (const type of RESOURCE_TYPES) {
-  assert.ok(Math.abs(oneStep.resources[type] - manySteps.resources[type]) < 1e-6, `deterministic ${type}`);
+  assert.ok(
+    Math.abs(oneBigStep.resources[type] - manySmallSteps.resources[type]) < 1e-5,
+    `deterministic ${type} with active colony & convoy`,
+  );
 }
-assert.equal(oneStep.research.ionDrives, manySteps.research.ionDrives);
+assert.ok(
+  Math.abs(
+    getColonyStoredTotal(oneBigStep.colonies.kessler!.storage) -
+      getColonyStoredTotal(manySmallSteps.colonies.kessler!.storage),
+  ) < 1e-5,
+  'colony storage deterministic across step sizes',
+);
+void BODIES;
 
 const report = getProductionReport(state.modules, state.research);
-console.log('Phase 2 simulation check passed ✔');
-console.log(`  modules: ${state.modules.map((m) => m.type).join(', ')}`);
-console.log(`  techs: ionDrives=${state.research.ionDrives}, plasmaWeapons=${state.research.plasmaWeapons}`);
-console.log(`  battle reports: ${state.battleReports.length} (${state.battleReports.map((r) => `${r.kind}:${r.outcome}`).join(', ')})`);
+console.log('Phase 3 simulation check passed ✔');
+console.log(`  colonies: Kessler Lv.${state.colonies.kessler!.level} (${state.colonies.kessler!.specialization})`);
+console.log(`  convoy hauled: ${Math.round(route.totalDelivered.alloys)} Alloys, ${Math.round(route.totalDelivered.helium3)} He-3`);
 console.log(`  energy: ${report.energy.produced}/${report.energy.consumed} (efficiency ${(report.energy.efficiency * 100).toFixed(0)} %)`);

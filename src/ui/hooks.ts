@@ -32,6 +32,9 @@ export function useHotkeys(): void {
         case 'r':
           ui.togglePanel('research');
           break;
+        case 'c':
+          ui.togglePanel('colonies');
+          break;
         case 'f':
           ui.togglePanel('fleets');
           break;

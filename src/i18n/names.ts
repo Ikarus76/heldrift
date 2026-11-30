@@ -1,6 +1,7 @@
 import type {
   BattleOutcome,
   BodyId,
+  ColonySpecialization,
   CommandError,
   MissionType,
   ModuleType,
@@ -24,6 +25,9 @@ export const shipDescription = (type: ShipType): string => t(`ship.${type}.descr
 export const techName = (id: TechId): string => t(`tech.${id}.name` as const);
 export const techDescription = (id: TechId): string => t(`tech.${id}.description` as const);
 export const techEffect = (id: TechId): string => t(`tech.${id}.effect` as const);
+
+export const specName = (spec: ColonySpecialization): string => t(`spec.${spec}.name` as const);
+export const specHint = (spec: ColonySpecialization): string => t(`spec.${spec}.hint` as const);
 
 export const missionName = (type: MissionType): string => t(`mission.${type}.name` as const);
 export const missionDescription = (type: MissionType): string => t(`mission.${type}.description` as const);

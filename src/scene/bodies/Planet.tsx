@@ -8,6 +8,7 @@ import { useUiStore } from '../../store/uiStore.ts';
 import { bodyName } from '../../i18n/names.ts';
 import { BODY_VISUALS } from '../bodyVisuals.ts';
 import { createPlanetGeometry } from '../utils/planetGeometry.ts';
+import { ColonyRing } from './ColonyRing.tsx';
 import { OutpostRing } from './OutpostRing.tsx';
 import { SelectionMarker } from './SelectionMarker.tsx';
 import { SceneLabel } from './SceneLabel.tsx';
@@ -29,6 +30,7 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
   // In station view the planet's marker would cut through the close-up shot.
   const stationView = useUiStore((s) => s.cameraFocus.kind === 'station');
   const outpost = useGameStore((s) => s.game.outposts[bodyId]);
+  const colony = useGameStore((s) => s.game.colonies[bodyId]);
   const hasActiveOutpost = isOutpostActive(outpost);
 
   useFrame(() => {
@@ -98,6 +100,7 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
       </group>
 
       {hasActiveOutpost && <OutpostRing planetRadius={body.radius} level={outpost.level} />}
+      {colony && <ColonyRing planetRadius={body.radius} level={colony.level} />}
 
       {/* Generous invisible hit volume so small bodies are easy to click. */}
       <mesh onClick={handleClick} onPointerOver={handleOver} onPointerOut={handleOut}>

@@ -46,6 +46,7 @@ function NavItem({ label, badge, sub, color, active, indent = false, onClick }: 
 export function SystemNavigator() {
   const simTime = useGameStore((s) => s.game.simTime);
   const homeBodyId = useGameStore((s) => s.game.homeBodyId);
+  const colonies = useGameStore((s) => s.game.colonies);
   const outposts = useGameStore((s) => s.game.outposts);
   const selectedBodyId = useUiStore((s) => s.selectedBodyId);
   const focusKind = useUiStore((s) => s.cameraFocus.kind);
@@ -55,9 +56,10 @@ export function SystemNavigator() {
     <Panel title={t('nav.title')} className="w-60" bodyClassName="!px-2 !py-2">
       <NavItem label={t('nav.overview')} color="#ffd08a" active={focusKind === 'system'} onClick={focusSystem} />
       {BODY_IDS.map((id) => {
+        const colony = colonies[id];
         const outpost = outposts[id];
         const hostile = isOutpostActive(outpost);
-        const pacified = outpost && !hostile;
+        const pacified = outpost && !hostile && !colony;
         return (
           <Fragment key={id}>
             <NavItem
@@ -65,12 +67,16 @@ export function SystemNavigator() {
               color={BODY_ACCENTS[id]}
               active={focusKind === 'body' && selectedBodyId === id}
               badge={
-                hostile ? (
+                colony ? (
+                  <span className="font-mono text-[9px] text-accent-green" title={`Colony Lv.${colony.level}`}>
+                    ◈{colony.level}
+                  </span>
+                ) : hostile ? (
                   <span className="font-mono text-[9px] text-accent-red" title={`Tier ${outpost.level}`}>
                     ⚔{outpost.level}
                   </span>
                 ) : pacified ? (
-                  <span className="font-mono text-[9px] text-accent-green">✓</span>
+                  <span className="font-mono text-[9px] text-accent-cyan">✓</span>
                 ) : undefined
               }
               sub={

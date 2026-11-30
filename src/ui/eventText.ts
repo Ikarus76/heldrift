@@ -34,6 +34,15 @@ export function formatEvent(event: GameEvent): string {
         ? t('event.fleetReturnedCargo', { body: bodyName(event.bodyId), cargo })
         : t('event.fleetReturned', { body: bodyName(event.bodyId) });
     }
+    case 'colonyFounded':
+      return t('event.colonyFounded', { body: bodyName(event.bodyId) });
+    case 'colonyUpgraded':
+      return t('event.colonyUpgraded', { body: bodyName(event.bodyId), level: event.level });
+    case 'convoyDelivered':
+      return t('event.convoyDelivered', {
+        body: bodyName(event.bodyId),
+        cargo: formatResourceList(event.resources),
+      });
     case 'raidIncoming':
       return t('event.raidIncoming', { body: bodyName(event.originBodyId) });
     case 'battleResolved':
@@ -55,7 +64,10 @@ export function eventTone(event: GameEvent): 'info' | 'success' | 'error' {
   return event.type === 'moduleCompleted' ||
     event.type === 'fleetReturned' ||
     event.type === 'shipCompleted' ||
-    event.type === 'researchCompleted'
+    event.type === 'researchCompleted' ||
+    event.type === 'colonyFounded' ||
+    event.type === 'colonyUpgraded' ||
+    event.type === 'convoyDelivered'
     ? 'success'
     : 'info';
 }

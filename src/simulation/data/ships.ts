@@ -50,4 +50,17 @@ export const SHIPS: Record<ShipType, ShipDefinition> = {
     hull: 340,
     requiredTech: { techId: 'plasmaWeapons', level: 1 },
   },
+  colonyShip: {
+    type: 'colonyShip',
+    cost: { alloys: 460, helium3: 200, quantumCores: 22, navData: 18 },
+    buildTime: 36,
+    speed: 1.4,
+    fuelPerDistance: 0.3,
+    cargoCapacity: 120,
+    surveyPower: 0,
+    attack: 5,
+    shield: 35,
+    hull: 260,
+    requiredTech: { techId: 'astrocartography', level: 1 },
+  },
 };

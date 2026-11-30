@@ -1,10 +1,12 @@
 import {
   BLOCKADE_HARVEST_FACTOR,
+  CONVOY_TURNAROUND_SECONDS,
   MAX_SURVEY_POWER,
   MIN_TRAVEL_TIME,
   OUTPOST_REBUILD_DELAY,
   ROUND_TRIP_FUEL_FACTOR,
 } from './constants.ts';
+import { loadCargoFromDepot } from './colonies.ts';
 import { BODIES } from './data/bodies.ts';
 import { SHIPS } from './data/ships.ts';
 import {
@@ -41,12 +43,13 @@ import {
   getSpeedMultiplier,
   getSurveyMultiplier,
 } from './research.ts';
-import { addResources, createResources, scaleResources } from './resources.ts';
+import { addResources, createResources, hasAnyResources, scaleResources } from './resources.ts';
 import {
   SHIP_TYPES,
   type BattleOutcome,
   type BattleReport,
   type BodyId,
+  type Colony,
   type CommandError,
   type CommandResult,
   type DispatchOrder,
@@ -71,11 +74,16 @@ export function createShipCounts(partial: Partial<ShipCounts> = {}): ShipCounts 
     freighter: partial.freighter ?? 0,
     corvette: partial.corvette ?? 0,
     frigate: partial.frigate ?? 0,
+    colonyShip: partial.colonyShip ?? 0,
   };
 }
 
 export function totalShips(ships: ShipCounts): number {
   return SHIP_TYPES.reduce((sum, type) => sum + ships[type], 0);
+}
+
+export function countManualFleets(fleets: readonly Fleet[]): number {
+  return fleets.filter((f) => !f.routeId).length;
 }
 
 /** A fleet travels at the speed of its slowest ship, boosted by Ion Drives. */
@@ -121,6 +129,13 @@ export function getMissionYield(
     const power = Math.min(getSurveyPower(ships), MAX_SURVEY_POWER) * getSurveyMultiplier(state.research);
     return scaleResources(body.surveyReward, power, 'floor');
   }
+  if (mission === 'colonize') {
+    return createResources({ alloys: 60, helium3: 30 });
+  }
+  if (mission === 'transport') {
+    const colony = state.colonies[bodyId];
+    return colony ? loadCargoFromDepot(colony.storage, getCargoCapacity(ships)).loaded : createResources();
+  }
   // Strike / attack mission: plunder outpost cache on victory.
   if (!blockaded) return createResources();
   const bulkCap = Math.max(150, getCargoCapacity(ships));
@@ -160,9 +175,11 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     getBodyPosition(order.targetBodyId, state.simTime),
   );
   const speed = getFleetSpeed(order.ships, state.research);
+  // Colonize missions with a solo Colony Ark only need one-way propellant, but keeping round-trip reserves covers escorts safely.
   const fuelCost = getFuelCost(order.ships, distance, state.research);
   const outpost = state.outposts[order.targetBodyId];
   const blockaded = isOutpostActive(outpost);
+  const colonized = Boolean(state.colonies[order.targetBodyId]);
   const playerPower = estimateCombatPower(order.ships, state.research);
   const hostilePower = blockaded ? estimateCombatPower(outpost.ships, createInitialResearch(), outpost.shield) : 0;
 
@@ -172,8 +189,11 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     error = 'invalidCount';
   else if (totalShips(order.ships) === 0) error = 'noShipsSelected';
   else if (SHIP_TYPES.some((type) => order.ships[type] > state.hangar[type])) error = 'notEnoughShips';
-  else if (state.fleets.length >= getMaxFleets(state.research)) error = 'fleetLimitReached';
+  else if (countManualFleets(state.fleets) >= getMaxFleets(state.research)) error = 'fleetLimitReached';
   else if (order.mission === 'attack' && !blockaded) error = 'outpostAlreadyCleared';
+  else if (order.mission === 'colonize' && colonized) error = 'alreadyColonized';
+  else if (order.mission === 'colonize' && blockaded) error = 'outpostBlockingColonization';
+  else if (order.mission === 'colonize' && order.ships.colonyShip < 1) error = 'colonyShipRequired';
   else if (state.resources.helium3 < fuelCost) error = 'insufficientResources';
 
   return {
@@ -294,7 +314,7 @@ function resolveOutpostAssault(state: GameState, fleet: Fleet): GameState {
     updatedOutpost = {
       ...outpost,
       ships: emptyShips(),
-      rebuildAt: state.simTime + OUTPOST_REBUILD_DELAY,
+      rebuildAt: state.colonies[fleet.targetBodyId] ? null : state.simTime + OUTPOST_REBUILD_DELAY,
     };
   } else {
     updatedOutpost = {
@@ -334,21 +354,110 @@ function resolveOutpostAssault(state: GameState, fleet: Fleet): GameState {
   );
 }
 
+function resolveColonizeArrival(state: GameState, fleet: Fleet): GameState {
+  const target = fleet.targetBodyId;
+  const outpost = state.outposts[target];
+  // If already colonized or outpost regrouped while in transit, turn around safely.
+  if (state.colonies[target] || isOutpostActive(outpost) || fleet.ships.colonyShip < 1) {
+    const returning = buildReturnFleet(state, fleet, fleet.ships, createResources());
+    return pushEvent(
+      { ...state, fleets: state.fleets.map((f) => (f.id === fleet.id ? returning : f)) },
+      { type: 'fleetArrived', bodyId: target, mission: fleet.mission },
+    );
+  }
+
+  const colony: Colony = {
+    bodyId: target,
+    foundedAt: state.simTime,
+    level: 1,
+    specialization: 'extraction',
+    storage: createResources({ alloys: 60, helium3: 30 }),
+    upgradeJob: null,
+  };
+
+  const remainingShips: ShipCounts = {
+    ...fleet.ships,
+    colonyShip: fleet.ships.colonyShip - 1,
+  };
+
+  const fleets =
+    totalShips(remainingShips) > 0
+      ? state.fleets.map((f) => (f.id === fleet.id ? buildReturnFleet(state, fleet, remainingShips, createResources()) : f))
+      : state.fleets.filter((f) => f.id !== fleet.id);
+
+  const outposts = outpost
+    ? { ...state.outposts, [target]: { ...outpost, ships: emptyShips(), rebuildAt: null } }
+    : state.outposts;
+
+  return pushEvent(
+    {
+      ...state,
+      fleets,
+      colonies: { ...state.colonies, [target]: colony },
+      outposts,
+    },
+    { type: 'colonyFounded', bodyId: target },
+  );
+}
+
+function resolveConvoyPickup(state: GameState, fleet: Fleet): GameState {
+  const colony = state.colonies[fleet.targetBodyId];
+  if (!colony) {
+    const returning = buildReturnFleet(state, fleet, fleet.ships, createResources());
+    return { ...state, fleets: state.fleets.map((f) => (f.id === fleet.id ? returning : f)) };
+  }
+
+  const { loaded, remaining } = loadCargoFromDepot(colony.storage, getCargoCapacity(fleet.ships));
+  const returning = buildReturnFleet(state, fleet, fleet.ships, loaded);
+
+  return {
+    ...state,
+    colonies: { ...state.colonies, [colony.bodyId]: { ...colony, storage: remaining } },
+    fleets: state.fleets.map((f) => (f.id === fleet.id ? returning : f)),
+  };
+}
+
 /** Event handler: a fleet reached the end of its current leg at `state.simTime`. */
 export function handleFleetArrival(state: GameState, fleetId: string): GameState {
   const fleet = state.fleets.find((f) => f.id === fleetId);
   if (!fleet) return state;
 
   if (fleet.phase === 'outbound') {
-    if (fleet.mission === 'attack') {
-      return resolveOutpostAssault(state, fleet);
-    }
+    if (fleet.mission === 'attack') return resolveOutpostAssault(state, fleet);
+    if (fleet.mission === 'colonize') return resolveColonizeArrival(state, fleet);
+    if (fleet.mission === 'transport') return resolveConvoyPickup(state, fleet);
+
     const cargo = getMissionYield(state, fleet.mission, fleet.targetBodyId, fleet.ships);
     const returning = buildReturnFleet(state, fleet, fleet.ships, cargo);
     return pushEvent(
       { ...state, fleets: state.fleets.map((f) => (f.id === fleetId ? returning : f)) },
       { type: 'fleetArrived', bodyId: fleet.targetBodyId, mission: fleet.mission },
     );
+  }
+
+  // Returning automated convoy: keep freighters dedicated to the route unless the route was removed.
+  if (fleet.routeId) {
+    const route = state.tradeRoutes.find((r) => r.id === fleet.routeId);
+    if (route) {
+      const updatedRoutes = state.tradeRoutes.map((r) =>
+        r.id === route.id
+          ? {
+              ...r,
+              totalDelivered: addResources(r.totalDelivered, fleet.cargo),
+              nextDispatchAt: state.simTime + CONVOY_TURNAROUND_SECONDS,
+            }
+          : r,
+      );
+      const nextState: GameState = {
+        ...state,
+        resources: addResources(state.resources, fleet.cargo),
+        fleets: state.fleets.filter((f) => f.id !== fleetId),
+        tradeRoutes: updatedRoutes,
+      };
+      return hasAnyResources(fleet.cargo)
+        ? pushEvent(nextState, { type: 'convoyDelivered', bodyId: fleet.targetBodyId, resources: fleet.cargo })
+        : nextState;
+    }
   }
 
   const hangar = createShipCounts();

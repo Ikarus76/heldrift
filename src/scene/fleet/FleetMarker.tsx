@@ -25,7 +25,7 @@ const FORMATION: [number, number, number][] = [
   [-1.2, 0, -1.2],
   [1.2, 0, -1.2],
 ];
-const DISPLAY_ORDER: ShipType[] = ['frigate', 'corvette', 'freighter', 'scout'];
+const DISPLAY_ORDER: ShipType[] = ['colonyShip', 'frigate', 'corvette', 'freighter', 'scout'];
 
 function formationShips(fleet: Fleet): ShipType[] {
   const result: ShipType[] = [];
@@ -48,8 +48,16 @@ export function FleetMarker({ fleet }: { fleet: Fleet }) {
   const lookTarget = useMemo(() => new Vector3(), []);
 
   const outbound = fleet.phase === 'outbound';
+  const isConvoy = Boolean(fleet.routeId);
   const isTracked = useUiStore((s) => s.cameraFocus.kind === 'fleet' && s.cameraFocus.fleetId === fleet.id);
-  const glow = outbound ? GLOW.cyan : GLOW.amber;
+  const glow = isConvoy ? (outbound ? GLOW.green : GLOW.amber) : outbound ? GLOW.cyan : GLOW.amber;
+  const pathGlow = isConvoy
+    ? outbound
+      ? GLOW.greenSoft
+      : GLOW.amberSoft
+    : outbound
+      ? GLOW.cyanSoft
+      : GLOW.amberSoft;
   const engineMaterial = useMemo(() => new MeshBasicMaterial({ color: glow, toneMapped: false }), [glow]);
   useEffect(() => () => engineMaterial.dispose(), [engineMaterial]);
 
@@ -91,10 +99,17 @@ export function FleetMarker({ fleet }: { fleet: Fleet }) {
           <sphereGeometry args={[1.4, 8, 6]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
-        {isTracked && <SceneLabel text={label} offsetY={1.3} color={outbound ? '#3ee8ff' : '#ffb547'} highlighted />}
+        {isTracked && (
+          <SceneLabel
+            text={label}
+            offsetY={1.3}
+            color={isConvoy && outbound ? '#5dffa8' : outbound ? '#3ee8ff' : '#ffb547'}
+            highlighted
+          />
+        )}
       </group>
       <EngineTrail targetRef={groupRef} color={glow} />
-      <FlightPath fleetRef={fleetRef} color={outbound ? GLOW.cyanSoft : GLOW.amberSoft} />
+      <FlightPath fleetRef={fleetRef} color={pathGlow} />
     </>
   );
 }

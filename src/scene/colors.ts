@@ -13,6 +13,7 @@ export const GLOW = {
   amberSoft: hdr('#ffb547', 1.4),
   violet: hdr('#c47bff', 3),
   green: hdr('#5dffa8', 2.4),
+  greenSoft: hdr('#5dffa8', 1.4),
   red: hdr('#ff5470', 3),
   redSoft: hdr('#ff5470', 1.5),
   white: hdr('#ffffff', 2),

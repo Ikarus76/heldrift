@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   BODY_IDS,
-  MISSION_TYPES,
+  DISPATCHABLE_MISSIONS,
   SHIP_TYPES,
+  countManualFleets,
   createShipCounts,
   getFleetProgress,
   getMaxFleets,
@@ -11,8 +12,8 @@ import {
   previewDispatch,
   totalShips,
   type BodyId,
+  type DispatchableMission,
   type Fleet,
-  type MissionType,
   type ShipCounts,
 } from '../../simulation/index.ts';
 import { useGameStore } from '../../store/gameStore.ts';
@@ -28,18 +29,29 @@ import { CostList } from '../components/ResourceIcon.tsx';
 import { formatResourceList } from '../eventText.ts';
 import { notifyCommandError } from '../uiHelpers.ts';
 
-/** Fleet command: compose and launch fleets, monitor fleets in flight. */
+function isDispatchable(value: string | null): value is DispatchableMission {
+  return value === 'survey' || value === 'harvest' || value === 'attack' || value === 'colonize';
+}
+
+/** Fleet command: compose and launch fleets, monitor fleets & convoys in flight. */
 export function FleetMenu() {
   const game = useGameStore((s) => s.game);
   const launchFleet = useGameStore((s) => s.launchFleet);
   const fleetTarget = useUiStore((s) => s.fleetTarget);
   const preferredMission = useUiStore((s) => s.preferredMission);
-  const [mission, setMission] = useState<MissionType>(() => preferredMission ?? 'survey');
+  const [mission, setMission] = useState<DispatchableMission>(() =>
+    isDispatchable(preferredMission) ? preferredMission : 'survey',
+  );
   const [selection, setSelection] = useState<ShipCounts>(() => createShipCounts());
 
   useEffect(() => {
-    if (preferredMission) setMission(preferredMission);
-  }, [preferredMission]);
+    if (isDispatchable(preferredMission)) {
+      setMission(preferredMission);
+      if (preferredMission === 'colonize' && game.hangar.colonyShip > 0) {
+        setSelection((prev) => ({ ...prev, colonyShip: Math.max(1, prev.colonyShip) }));
+      }
+    }
+  }, [preferredMission, game.hangar.colonyShip]);
 
   const targets = BODY_IDS.filter((id) => id !== game.homeBodyId);
   const target: BodyId = fleetTarget && fleetTarget !== game.homeBodyId ? fleetTarget : targets[0];
@@ -51,6 +63,13 @@ export function FleetMenu() {
   const order = { targetBodyId: target, mission, ships };
   const preview = previewDispatch(game, order);
   const hangarEmpty = totalShips(game.hangar) === 0;
+
+  const selectMission = (next: DispatchableMission) => {
+    setMission(next);
+    if (next === 'colonize' && game.hangar.colonyShip > 0 && selection.colonyShip === 0) {
+      setSelection((prev) => ({ ...prev, colonyShip: 1 }));
+    }
+  };
 
   const handleLaunch = () => {
     const error = launchFleet(order);
@@ -64,10 +83,10 @@ export function FleetMenu() {
   return (
     <Panel
       title={t('fleet.dispatch')}
-      className="max-h-[40vh]"
+      className="max-h-[42vh]"
       actions={
         <span className="font-mono text-[10px] text-slate-400">
-          {t('fleet.slots', { used: game.fleets.length, max: maxFleets })}
+          {t('fleet.slots', { used: countManualFleets(game.fleets), max: maxFleets })}
         </span>
       }
     >
@@ -77,6 +96,7 @@ export function FleetMenu() {
           <div className="flex flex-wrap gap-1.5">
             {targets.map((id) => {
               const hostile = isOutpostActive(game.outposts[id]);
+              const colonized = Boolean(game.colonies[id]);
               return (
                 <HudButton
                   key={id}
@@ -87,22 +107,27 @@ export function FleetMenu() {
                 >
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: BODY_ACCENTS[id] }} />
                   {bodyName(id)}
-                  {hostile && <span className="text-accent-red">⚔</span>}
+                  {colonized ? (
+                    <span className="text-accent-green">◈</span>
+                  ) : hostile ? (
+                    <span className="text-accent-red">⚔</span>
+                  ) : null}
                 </HudButton>
               );
             })}
           </div>
 
           <SectionTitle>{t('fleet.mission')}</SectionTitle>
-          <div className="grid grid-cols-3 gap-1.5">
-            {MISSION_TYPES.map((type) => {
+          <div className="grid grid-cols-2 gap-1.5">
+            {DISPATCHABLE_MISSIONS.map((type) => {
               const active = mission === type;
               const isStrike = type === 'attack';
+              const isColonize = type === 'colonize';
               return (
                 <button
                   key={type}
                   type="button"
-                  onClick={() => setMission(type)}
+                  onClick={() => selectMission(type)}
                   className={`rounded-md border px-2 py-1.5 text-left transition-colors ${
                     active
                       ? isStrike
@@ -116,7 +141,7 @@ export function FleetMenu() {
                       active ? (isStrike ? 'text-accent-amber' : 'text-accent-cyan') : 'text-slate-200'
                     }`}
                   >
-                    {isStrike ? `⚔ ${missionName(type)}` : missionName(type)}
+                    {isStrike ? `⚔ ${missionName(type)}` : isColonize ? `◈ ${missionName(type)}` : missionName(type)}
                   </div>
                   <div className="text-[10px] leading-snug text-slate-500">{missionDescription(type)}</div>
                 </button>
@@ -188,6 +213,9 @@ export function FleetMenu() {
           {mission === 'harvest' && preview.blockaded && (
             <p className="mt-1 text-[10px] leading-snug text-accent-amber">{t('fleet.blockadeWarning')}</p>
           )}
+          {mission === 'colonize' && (
+            <p className="mt-1 text-[10px] leading-snug text-accent-green">{t('fleet.colonizeNote')}</p>
+          )}
           <p className="mt-1.5 text-[10px] leading-snug text-slate-500">{t('fleet.distanceNote')}</p>
           <HudButton
             variant={mission === 'attack' ? 'amber' : 'primary'}
@@ -219,6 +247,7 @@ export function FleetMenu() {
 
 function FleetRow({ fleet, simTime }: { fleet: Fleet; simTime: number }) {
   const outbound = fleet.phase === 'outbound';
+  const isConvoy = Boolean(fleet.routeId);
   const composition = SHIP_TYPES.filter((type) => fleet.ships[type] > 0)
     .map((type) => `${fleet.ships[type]}× ${shipName(type)}`)
     .join(', ');
@@ -228,11 +257,11 @@ function FleetRow({ fleet, simTime }: { fleet: Fleet; simTime: number }) {
     <li className="rounded-md border border-white/5 bg-white/[0.02] px-2.5 py-2 text-xs">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="truncate">
-          <span className={outbound ? 'text-accent-cyan' : 'text-accent-amber'}>
+          <span className={isConvoy && outbound ? 'text-accent-green' : outbound ? 'text-accent-cyan' : 'text-accent-amber'}>
             {outbound ? t('fleet.outbound') : t('fleet.returning')}
           </span>{' '}
           <span className="text-slate-300">
-            {missionName(fleet.mission)} · {bodyName(fleet.targetBodyId)}
+            {isConvoy ? `⇄ ${t('fleet.convoyTag')}` : missionName(fleet.mission)} · {bodyName(fleet.targetBodyId)}
           </span>
         </span>
         <span className="flex items-center gap-2">

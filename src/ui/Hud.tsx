@@ -29,10 +29,10 @@ export function Hud() {
         <PlanetInspector />
       </div>
 
-      <div className="grid grid-cols-[18rem_minmax(0,1fr)_auto] items-end gap-3">
+      <div className="grid grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_18rem] items-end gap-3">
         <EventLog />
         <CommandDock />
-        <div className="space-y-1 whitespace-nowrap text-right font-mono text-[10px] leading-relaxed text-slate-500">
+        <div className="hidden xl:block space-y-1 text-right font-mono text-[10px] leading-relaxed text-slate-500">
           <div>{t('hud.controlsHint')}</div>
           <div>{t('hud.hotkeys')}</div>
         </div>

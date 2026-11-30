@@ -1,7 +1,7 @@
 import type { ResourceAmounts } from './types.ts';
 
 /** Bump when the persisted GameState shape changes incompatibly. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export const STATION_SLOT_COUNT = 12;
 export const MAX_CONSTRUCTION_QUEUE = 3;
@@ -12,6 +12,18 @@ export const MAX_BATTLE_REPORTS = 20;
 
 /** Base concurrent player fleets; increased by Astrocartography. */
 export const BASE_MAX_FLEETS = 2;
+
+/** Colony & automated convoy parameters. */
+export const MAX_COLONY_LEVEL = 5;
+export const BASE_COLONY_STORAGE = 600;
+export const COLONY_STORAGE_GROWTH = 1.55;
+export const COLONY_RATE_GROWTH = 0.45;
+export const COLONY_UPGRADE_COST_GROWTH = 1.75;
+export const COLONY_UPGRADE_TIME_GROWTH = 1.45;
+export const MAX_ROUTE_FREIGHTERS = 20;
+export const CONVOY_TURNAROUND_SECONDS = 12;
+export const CONVOY_RETRY_SECONDS = 20;
+export const MIN_CONVOY_CARGO_TO_LAUNCH = 25;
 
 /** Each additional module of the same type costs this factor more. */
 export const MODULE_COST_GROWTH = 1.6;
@@ -45,9 +57,9 @@ export const BLOCKADE_HARVEST_FACTOR = 0.65;
 
 /** Combat & hostile activity parameters. */
 export const MAX_COMBAT_ROUNDS = 6;
-export const OUTPOST_REBUILD_DELAY = 300;
-export const INITIAL_RAID_DELAY = 320;
-export const RAID_INTERVAL = 280;
+export const OUTPOST_REBUILD_DELAY = 360;
+export const INITIAL_RAID_DELAY = 480;
+export const RAID_INTERVAL = 420;
 export const MAX_RAID_PILLAGE_RATIO = 0.14;
 export const SALVAGE_RATIO = 0.35;
 

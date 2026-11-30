@@ -1,8 +1,8 @@
 import { migrateSave, type CommandError, type GameCommand, type GameState } from '../simulation/index.ts';
 
 const PLAYER_ID_KEY = 'heliosDrift.playerId';
-const SAVE_KEY = 'heliosDrift.save.v2';
-const LEGACY_SAVE_KEY = 'heliosDrift.save.v1';
+const SAVE_KEY = 'heliosDrift.save.v3';
+const LEGACY_SAVE_KEYS = ['heliosDrift.save.v2', 'heliosDrift.save.v1'] as const;
 const GAME_API_BASE = '/api/game';
 const SAVES_API_BASE = '/api/saves';
 const REMOTE_TIMEOUT_MS = 2500;
@@ -38,7 +38,10 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
 
 export function readLocal(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
+    const raw =
+      localStorage.getItem(SAVE_KEY) ??
+      localStorage.getItem(LEGACY_SAVE_KEYS[0]) ??
+      localStorage.getItem(LEGACY_SAVE_KEYS[1]);
     if (!raw) return null;
     return migrateSave(JSON.parse(raw) as unknown);
   } catch {
@@ -180,7 +183,7 @@ export async function saveRemoteSnapshot(state: GameState, keepalive = false): P
 
 export async function deleteSaves(): Promise<void> {
   localStorage.removeItem(SAVE_KEY);
-  localStorage.removeItem(LEGACY_SAVE_KEY);
+  for (const key of LEGACY_SAVE_KEYS) localStorage.removeItem(key);
   remoteRetryAt = 0;
   try {
     await request(`${GAME_API_BASE}/${getPlayerId()}`, { method: 'DELETE' });
