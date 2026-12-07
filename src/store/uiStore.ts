@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { HOME_BODY_ID, type BodyId, type MissionType } from '../simulation/index.ts';
+import { HOME_BODY_ID, HOME_SYSTEM_ID, type BodyId, type MissionType, type StarSystemId } from '../simulation/index.ts';
 
 export type CameraFocus =
   | { kind: 'system' }
@@ -31,6 +31,15 @@ interface UiStore {
   fleetTarget: BodyId | null;
   preferredMission: MissionType | null;
   selectedReportId: string | null;
+  /**
+   * Navigator hierarchy state (stage 3A): which star system currently owns the
+   * navigator's full body listing. Mirrors the cameraFocus concept, but on the
+   * system axis: every unlocked system renders only a head row unless it is
+   * focused (or explicitly expanded via its expander toggle).
+   */
+  focusedSystemId: StarSystemId;
+  /** Per-system manual expansion override for parallel multi-system view. */
+  collapsedSystems: Partial<Record<StarSystemId, boolean>>;
   toasts: Toast[];
   /** Decent HUD hint: a hyperlane unlock happened since the last dismissal. */
   newSystemNotice: boolean;
@@ -40,6 +49,10 @@ interface UiStore {
   focusStation: () => void;
   focusFleet: (fleetId: string) => void;
   focusHostileFleet: (fleetId: string) => void;
+  /** Navigator: focus a star system (expands it, collapses the previous focus). */
+  focusStarSystem: (systemId: StarSystemId) => void;
+  /** Navigator: toggle one system's expander for parallel multi-system view. */
+  toggleSystemCollapsed: (systemId: StarSystemId) => void;
   setHoveredBody: (bodyId: BodyId | null) => void;
   setActivePanel: (panel: DockPanel | null) => void;
   togglePanel: (panel: DockPanel) => void;
@@ -62,6 +75,8 @@ export const useUiStore = create<UiStore>()((set, get) => ({
   fleetTarget: null,
   preferredMission: null,
   selectedReportId: null,
+  focusedSystemId: HOME_SYSTEM_ID,
+  collapsedSystems: {},
   toasts: [],
   newSystemNotice: false,
 
@@ -87,6 +102,15 @@ export const useUiStore = create<UiStore>()((set, get) => ({
     set((s) => ({ cameraFocus: { kind: 'fleet', fleetId }, focusVersion: s.focusVersion + 1 })),
   focusHostileFleet: (fleetId) =>
     set((s) => ({ cameraFocus: { kind: 'hostileFleet', fleetId }, focusVersion: s.focusVersion + 1 })),
+  focusStarSystem: (systemId) =>
+    set((s) => ({
+      // Expand the newly focused system and collapse the previous focus so the
+      // navigator always shows exactly one full body listing by default.
+      focusedSystemId: systemId,
+      collapsedSystems: { ...s.collapsedSystems, [s.focusedSystemId]: true, [systemId]: false },
+    })),
+  toggleSystemCollapsed: (systemId) =>
+    set((s) => ({ collapsedSystems: { ...s.collapsedSystems, [systemId]: !s.collapsedSystems[systemId] } })),
   setHoveredBody: (bodyId) => set({ hoveredBodyId: bodyId }),
   setActivePanel: (panel) => set({ activePanel: panel }),
   togglePanel: (panel) => set((s) => ({ activePanel: s.activePanel === panel ? null : panel })),

@@ -33,6 +33,11 @@ export const en = {
   'nav.unlock': 'Unlock',
   'nav.lockedByAstro': 'Astro Lv.{level} required',
   'nav.interstellarTooltip': 'Interstellar body · reach via charted hyperlane',
+  'nav.bodyCount': '{count} bodies',
+  'nav.expand': 'Pin this system open (parallel view)',
+  'nav.collapse': 'Collapse body listing',
+  'nav.galacticDistance': 'Galactic distance to Helios',
+  'nav.moreSystems': 'and {count} more systems',
 
   'system.helios-system.name': 'Helios',
   'system.ignis-system.name': 'Ignis',
