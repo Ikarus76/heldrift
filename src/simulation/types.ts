@@ -27,8 +27,22 @@ export interface Vec3 {
 /* Celestial bodies                                                    */
 /* ------------------------------------------------------------------ */
 
-export const BODY_IDS = ['cinder', 'aurora', 'kessler', 'tethys', 'nyx'] as const;
-export type BodyId = (typeof BODY_IDS)[number];
+/*
+ * Body identities are derived from the star-system definitions (see
+ * data/systems.ts): every celestial body belongs to exactly one system and
+ * BODY_IDS aggregates them. Types and values meet here, hence the carefully
+ * one-directional runtime dependency (types.ts -> data/systems.ts), while
+ * systems.ts only imports types from this module.
+ */
+import { STAR_SYSTEMS } from './data/systems.ts';
+
+/** Union of every system's body-id tuple, preserving declaration order. */
+type SystemBodyIds = (typeof STAR_SYSTEMS)[number]['bodyIds'];
+
+export const BODY_IDS: SystemBodyIds = STAR_SYSTEMS.flatMap((system) => [
+  ...system.bodyIds,
+]) as unknown as SystemBodyIds;
+export type BodyId = SystemBodyIds[number];
 export type ColonizableBodyId = Exclude<BodyId, 'aurora'>;
 export type BodyKind = 'lavaWorld' | 'terranWorld' | 'asteroidBelt' | 'gasGiant' | 'iceWorld';
 
@@ -333,12 +347,26 @@ export type GameEvent = { id: string; simTime: SimSeconds } & (
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type GameEventInput = DistributiveOmit<GameEvent, 'id' | 'simTime'>;
 
+/* ------------------------------------------------------------------ */
+/* Galaxy                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Literal ids of every defined star system (derived, see data/systems.ts). */
+export type StarSystemId = (typeof STAR_SYSTEMS)[number]['id'];
+
+/** Player progression through the galaxy (v4+). */
+export interface GalaxyState {
+  /** Systems the player has unlocked; starts with the home system only. */
+  unlockedSystems: StarSystemId[];
+}
+
 export interface GameState {
   version: number;
   createdAt: Timestamp;
   /** Wall-clock time at which `simTime` was last brought up to date. */
   lastUpdatedAt: Timestamp;
   simTime: SimSeconds;
+  galaxy: GalaxyState;
   resources: ResourceAmounts;
   homeBodyId: BodyId;
   modules: StationModule[];

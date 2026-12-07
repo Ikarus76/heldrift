@@ -4,6 +4,7 @@ export * from './math.ts';
 export * from './resources.ts';
 export * from './orbits.ts';
 export * from './data/bodies.ts';
+export * from './data/systems.ts';
 export * from './data/modules.ts';
 export * from './data/ships.ts';
 export * from './data/techs.ts';

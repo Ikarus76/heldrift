@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {
   BODIES,
+  BODY_IDS,
   RESOURCE_TYPES,
   advance,
   applyCommand,
@@ -16,9 +17,12 @@ import {
   getBodyDistance,
   getColonyStoredTotal,
   getProductionReport,
+  getSystemForBody,
   isOutpostActive,
+  listUnlockedSystems,
   migrateSave,
   previewDispatch,
+  STAR_SYSTEMS,
   type CommandResult,
   type GameState,
 } from '../src/simulation/index.ts';
@@ -135,7 +139,7 @@ state = expectOk(applyCommand(state, { type: 'removeTradeRoute', colonyBodyId: '
 state = advance(state, 160);
 assert.equal(state.hangar.freighter, 2, 'recalled route returned all freighters to hangar');
 
-// 7. Save migration (v2 -> v3) --------------------------------------------
+// 7. Save migration (v2 -> v4) --------------------------------------------
 const v2Save = {
   version: 2,
   createdAt: 1000,
@@ -165,9 +169,57 @@ const v2Save = {
   nextId: 10,
 };
 const migrated = migrateSave(v2Save);
-assert.ok(migrated !== null && migrated.version === 3, 'v2 save migrated to v3');
+assert.ok(migrated !== null && migrated.version === 4, 'v2 save migrated to v4');
 assert.equal(migrated.hangar.colonyShip, 0);
 assert.deepEqual(migrated.tradeRoutes, []);
+assert.deepEqual(migrated.galaxy.unlockedSystems, ['helios-system'], 'migrated save unlocks home system');
+
+// 7b. Save migration (v3 -> v4): colonies/routes/galaxy preserved ----------
+const v3Save = {
+  ...v2Save,
+  version: 3,
+  simTime: 300,
+  tradeRoutes: [
+    {
+      id: 'route-1',
+      colonyBodyId: 'kessler',
+      freighters: 1,
+      enabled: true,
+      nextDispatchAt: 500,
+      totalDelivered: { alloys: 120, helium3: 40, quantumCores: 2, navData: 5 },
+    },
+  ],
+  colonies: {
+    kessler: {
+      bodyId: 'kessler',
+      foundedAt: 240,
+      level: 2,
+      specialization: 'telemetry',
+      storage: { alloys: 50, helium3: 10, quantumCores: 0, navData: 3 },
+      upgradeJob: null,
+    },
+  },
+  galaxy: { unlockedSystems: ['helios-system'] },
+};
+const migratedV3 = migrateSave(v3Save);
+assert.ok(migratedV3 !== null && migratedV3.version === 4, 'v3 save migrated to v4');
+assert.ok(migratedV3.colonies.kessler, 'v3 colonies survive migration');
+assert.equal(migratedV3.tradeRoutes.length, 1, 'v3 trade routes survive migration');
+assert.deepEqual(migratedV3.galaxy.unlockedSystems, ['helios-system']);
+
+// 7c. Star-system data layer ----------------------------------------------
+assert.equal(createInitialState(0).galaxy.unlockedSystems.length, 1, 'new games start with home system only');
+assert.equal(STAR_SYSTEMS.length, 4, 'four star systems defined');
+assert.equal(
+  STAR_SYSTEMS.reduce((sum, system) => sum + system.bodyIds.length, 0),
+  BODY_IDS.length,
+  'every body is claimed by exactly one system',
+);
+for (const bodyId of BODY_IDS) {
+  assert.ok(getSystemForBody(bodyId), `system lookup resolves for ${bodyId}`);
+}
+assert.equal(getSystemForBody('aurora').id, 'helios-system');
+assert.equal(listUnlockedSystems(createInitialState(0)).length, 1);
 
 // 8. Determinism WITH active colony & automated convoy route --------------
 const detStart = state;

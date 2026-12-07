@@ -1,5 +1,6 @@
 import { INITIAL_RAID_DELAY, SAVE_VERSION, STARTING_RESOURCES } from './constants.ts';
 import { HOME_BODY_ID } from './data/bodies.ts';
+import { HOME_SYSTEM_ID } from './data/systems.ts';
 import { createInitialOutposts } from './data/outposts.ts';
 import { createShipCounts } from './fleets.ts';
 import { createInitialResearch } from './research.ts';
@@ -23,6 +24,7 @@ export function createInitialState(now: Timestamp): GameState {
     createdAt: now,
     lastUpdatedAt: now,
     simTime: 0,
+    galaxy: { unlockedSystems: [HOME_SYSTEM_ID] },
     resources: createResources(STARTING_RESOURCES),
     homeBodyId: HOME_BODY_ID,
     modules: [{ id: 'mod-1', type: 'solarArray', slot: 0, completedAt: 0 }],
@@ -46,7 +48,19 @@ export function createInitialState(now: Timestamp): GameState {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Structural sanity check for persisted v3 saves. */
+/** Normalizes the galaxy field of a persisted save, defaulting when absent/malformed. */
+function normalizeGalaxy(raw: unknown): GameState['galaxy'] {
+  if (
+    isRecord(raw) &&
+    Array.isArray(raw.unlockedSystems) &&
+    raw.unlockedSystems.every((id) => typeof id === 'string')
+  ) {
+    return { unlockedSystems: raw.unlockedSystems as GameState['galaxy']['unlockedSystems'] };
+  }
+  return { unlockedSystems: [HOME_SYSTEM_ID] };
+}
+
+/** Structural sanity check for persisted v4 saves. */
 export function isValidSave(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   return (
@@ -69,7 +83,9 @@ export function isValidSave(value: unknown): value is GameState {
     Array.isArray(value.hostileFleets) &&
     Array.isArray(value.battleReports) &&
     Array.isArray(value.events) &&
-    typeof value.nextRaidAt === 'number'
+    typeof value.nextRaidAt === 'number' &&
+    isRecord(value.galaxy) &&
+    Array.isArray(value.galaxy.unlockedSystems)
   );
 }
 
@@ -82,10 +98,18 @@ function upgradeSideSummary(side: CombatSideSummary): CombatSideSummary {
   };
 }
 
-/** Validates a persisted save and upgrades Phase 1 (v1) and Phase 2 (v2) saves to Phase 3 (v3). */
+/** Validates a persisted save and upgrades v1/v2/v3 saves to the current version (v4). */
 export function migrateSave(value: unknown): GameState | null {
   if (isValidSave(value)) return value;
-  if (!isRecord(value) || (value.version !== 1 && value.version !== 2)) return null;
+  if (!isRecord(value)) return null;
+
+  // Defensive: a current-version save that merely lost its galaxy field.
+  if (value.version === SAVE_VERSION) {
+    const patched = { ...(value as unknown as GameState), galaxy: normalizeGalaxy(value.galaxy) };
+    return isValidSave(patched) ? patched : null;
+  }
+
+  if (value.version !== 1 && value.version !== 2 && value.version !== 3) return null;
   if (
     typeof value.simTime !== 'number' ||
     !Number.isFinite(value.simTime) ||
@@ -136,11 +160,22 @@ export function migrateSave(value: unknown): GameState | null {
       }))
     : [];
 
+  // v3 saves carried colonies & trade routes; v1/v2 predate both.
+  const migratedColonies =
+    value.version >= 3 && isRecord(value.colonies)
+      ? (value.colonies as GameState['colonies'])
+      : {};
+  const migratedTradeRoutes =
+    value.version >= 3 && Array.isArray(value.tradeRoutes)
+      ? (value.tradeRoutes as GameState['tradeRoutes'])
+      : [];
+
   return {
     version: SAVE_VERSION,
     createdAt: typeof value.createdAt === 'number' ? value.createdAt : value.lastUpdatedAt,
     lastUpdatedAt: value.lastUpdatedAt,
     simTime: value.simTime,
+    galaxy: normalizeGalaxy(value.galaxy),
     resources: createResources(value.resources as Partial<GameState['resources']>),
     homeBodyId: value.homeBodyId as GameState['homeBodyId'],
     modules: value.modules as GameState['modules'],
@@ -155,8 +190,8 @@ export function migrateSave(value: unknown): GameState | null {
         : null,
     hangar: createShipCounts(value.hangar as Partial<ShipCounts>),
     fleets: upgradedFleets,
-    colonies: {},
-    tradeRoutes: [],
+    colonies: migratedColonies,
+    tradeRoutes: migratedTradeRoutes,
     outposts: upgradedOutposts,
     hostileFleets: upgradedHostiles,
     nextRaidAt: typeof value.nextRaidAt === 'number' ? value.nextRaidAt : value.simTime + INITIAL_RAID_DELAY,

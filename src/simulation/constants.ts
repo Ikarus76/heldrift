@@ -1,7 +1,7 @@
 import type { ResourceAmounts } from './types.ts';
 
 /** Bump when the persisted GameState shape changes incompatibly. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export const STATION_SLOT_COUNT = 12;
 export const MAX_CONSTRUCTION_QUEUE = 3;

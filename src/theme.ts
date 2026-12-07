@@ -7,6 +7,13 @@ export const BODY_ACCENTS: Record<BodyId, string> = {
   kessler: '#c9b28f',
   tethys: '#ffb547',
   nyx: '#9fd8ff',
+  hephaest: '#ff5a2e',
+  typhon: '#a8927e',
+  phlegethon: '#ff8f6b',
+  boreas: '#7fb8ff',
+  nivalis: '#c7ecff',
+  calyx: '#6fe3a5',
+  vesper: '#c78bff',
 };
 
 export const RESOURCE_COLORS: Record<ResourceType | 'energy', string> = {
