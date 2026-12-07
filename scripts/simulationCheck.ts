@@ -10,14 +10,20 @@ import {
   BODIES,
   BODY_IDS,
   RESOURCE_TYPES,
+  SHIPS,
   advance,
   applyCommand,
+  computeLegCost,
   createInitialState,
   createShipCounts,
   getBodyDistance,
   getColonyStoredTotal,
+  getFuelCost,
+  getFuelMultiplier,
+  getJumpGateFuel,
   getProductionReport,
   getSystemForBody,
+  getDistanceToSun,
   isOutpostActive,
   listUnlockedSystems,
   migrateSave,
@@ -25,6 +31,7 @@ import {
   STAR_SYSTEMS,
   type CommandResult,
   type GameState,
+  type StarSystemId,
 } from '../src/simulation/index.ts';
 
 function expectOk(result: CommandResult): GameState {
@@ -220,6 +227,96 @@ for (const bodyId of BODY_IDS) {
 }
 assert.equal(getSystemForBody('aurora').id, 'helios-system');
 assert.equal(listUnlockedSystems(createInitialState(0)).length, 1);
+
+// 7d. Jump-gate leg-cost economics (stage 2) ---------------------------------
+const probeShips = createShipCounts({ scout: 2 });
+const probeBurn = 2 * SHIPS.scout.fuelPerDistance;
+
+// Same-system legs are billed exactly by the historical main formula.
+const heliosFrom = 'aurora';
+const heliosTo = 'tethys';
+const heliosDistance = getBodyDistance(heliosFrom, heliosTo, state.simTime);
+assert.equal(
+  computeLegCost(probeShips, heliosFrom, heliosTo, state.simTime, state.research),
+  getFuelCost(probeShips, heliosDistance, state.research),
+  'same-system leg cost identical to the pre-stage-2 main formula',
+);
+
+// Cross-system legs: flat jump-gate toll + intra-system approach shares only.
+// Their cost must decompose WITHOUT any dependence on the galactic separation
+// (otherwise interstellar fuel bills would scale linearly with light-years).
+const gateToll = getJumpGateFuel(probeShips, state.research);
+const crossTargets = ['hephaest', 'calyx'] as const;
+for (const target of crossTargets) {
+  const distance = getBodyDistance(heliosFrom, target, state.simTime);
+  assert.ok(distance > 1000, `${target} sits in a genuinely interstellar range (${Math.round(distance)} u)`);
+  const cost = computeLegCost(probeShips, heliosFrom, target, state.simTime, state.research);
+  const intra =
+    getDistanceToSun(heliosFrom, state.simTime) + getDistanceToSun(target, state.simTime);
+  const intraBill = Math.ceil(intra * probeBurn * 2 * getFuelMultiplier(state.research));
+  assert.equal(
+    cost,
+    gateToll + intraBill,
+    `cross-system cost = flat gate toll + intra-system approach shares (${target})`,
+  );
+  // Flat-rate guarantee: strictly cheaper than the naive linear distance bill.
+  assert.ok(
+    cost < Math.ceil(distance * probeBurn * 2),
+    'cross-system cost does NOT scale linearly with interstellar distance',
+  );
+}
+
+// 7e. System unlocking via `unlockSystem` (stage 2) ---------------------------
+// Locked system: dispatch previews refuse the target...
+const ignisPreviewBefore = previewDispatch(state, {
+  targetBodyId: 'hephaest',
+  mission: 'survey',
+  ships: probeShips,
+});
+assert.equal(ignisPreviewBefore.error, 'systemLocked', 'dispatch into locked system rejected');
+// ...and the unlock command enforces progression gates like every other command.
+assert.equal(
+  applyCommand(state, { type: 'unlockSystem', systemId: 'ghost-system' as StarSystemId }).ok,
+  false,
+  'unlocking an unknown system fails',
+);
+assert.equal(
+  applyCommand(state, { type: 'unlockSystem', systemId: 'helios-system' }).ok,
+  false,
+  'unlocking the always-owned home system fails',
+);
+assert.ok(
+  !applyCommand(state, { type: 'unlockSystem', systemId: 'krios-system' }).ok &&
+    applyCommand(state, { type: 'unlockSystem', systemId: 'krios-system' }).ok === false &&
+    (applyCommand(state, { type: 'unlockSystem', systemId: 'krios-system' }) as { error?: string }).error ===
+      'systemTierLocked',
+  'tier-3 system locked below Astrocartography Lv.3',
+);
+
+state = {
+  ...state,
+  resources: { ...state.resources, quantumCores: 999, navData: 999 },
+};
+const unlocked = expectOk(applyCommand(state, { type: 'unlockSystem', systemId: 'ignis-system' }));
+assert.ok(unlocked.galaxy.unlockedSystems.includes('ignis-system'), 'Ignis unlocked');
+assert.ok(
+  unlocked.events.some((event) => event.type === 'systemUnlocked' && event.systemId === 'ignis-system'),
+  'systemUnlocked event logged',
+);
+assert.equal(listUnlockedSystems(unlocked).length, 2, 'two systems reachable after unlock');
+assert.equal(
+  applyCommand(unlocked, { type: 'unlockSystem', systemId: 'ignis-system' }).ok,
+  false,
+  'double unlock rejected',
+);
+const ignisPreviewAfter = previewDispatch(unlocked, {
+  targetBodyId: 'hephaest',
+  mission: 'survey',
+  ships: probeShips,
+});
+assert.notEqual(ignisPreviewAfter.error, 'systemLocked', 'dispatch allowed into unlocked system');
+
+state = unlocked;
 
 // 8. Determinism WITH active colony & automated convoy route --------------
 const detStart = state;

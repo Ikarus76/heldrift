@@ -10,7 +10,14 @@ const SHELL_COLOR = hdr('#ff8a3d', 2.2);
 const HALO_COLOR = hdr('#ff9a4a', 1);
 
 /** Central star: emissive core (bloom), rotating low-poly corona and the system light. */
-export function Sun() {
+export function Sun({
+  position = [0, 0, 0],
+  lightIntensity = 2.6,
+}: {
+  position?: [number, number, number];
+  /** Dimmer starlight for remote systems (decay-less point lights add up). */
+  lightIntensity?: number;
+}) {
   const shellRef = useRef<Mesh>(null);
 
   useFrame((_, delta) => {
@@ -20,7 +27,7 @@ export function Sun() {
   });
 
   return (
-    <group>
+    <group position={position}>
       <mesh>
         <icosahedronGeometry args={[SUN_RADIUS, 2]} />
         <meshBasicMaterial color={CORE_COLOR} toneMapped={false} />
@@ -41,7 +48,7 @@ export function Sun() {
           toneMapped={false}
         />
       </mesh>
-      <pointLight color="#fff0d8" intensity={2.6} decay={0} />
+      <pointLight color="#fff0d8" intensity={lightIntensity} decay={0} />
     </group>
   );
 }

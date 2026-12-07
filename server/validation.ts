@@ -4,6 +4,7 @@ import {
   DISPATCHABLE_MISSIONS,
   MODULE_TYPES,
   SHIP_TYPES,
+  STAR_SYSTEMS,
   TECH_IDS,
   type BodyId,
   type ColonySpecialization,
@@ -12,6 +13,7 @@ import {
   type ModuleType,
   type ShipCounts,
   type ShipType,
+  type StarSystemId,
   type TechId,
 } from '../src/simulation/index.ts';
 
@@ -22,6 +24,7 @@ const VALID_SHIPS = new Set<string>(SHIP_TYPES);
 const VALID_TECHS = new Set<string>(TECH_IDS);
 const VALID_MISSIONS = new Set<string>(DISPATCHABLE_MISSIONS);
 const VALID_SPECIALIZATIONS = new Set<string>(COLONY_SPECIALIZATIONS);
+const VALID_SYSTEMS = new Set<string>(STAR_SYSTEMS.map((system) => system.id));
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -106,6 +109,10 @@ export function parseGameCommand(value: unknown): GameCommand | null {
     case 'dispatchTradeRouteNow':
       if (typeof value.colonyBodyId !== 'string' || !VALID_BODIES.has(value.colonyBodyId)) return null;
       return { type: 'dispatchTradeRouteNow', colonyBodyId: value.colonyBodyId as BodyId };
+
+    case 'unlockSystem':
+      if (typeof value.systemId !== 'string' || !VALID_SYSTEMS.has(value.systemId)) return null;
+      return { type: 'unlockSystem', systemId: value.systemId as StarSystemId };
 
     case 'removeTradeRoute':
       if (typeof value.colonyBodyId !== 'string' || !VALID_BODIES.has(value.colonyBodyId)) return null;

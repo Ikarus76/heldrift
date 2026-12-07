@@ -339,6 +339,7 @@ export type GameEvent = { id: string; simTime: SimSeconds } & (
   | { type: 'colonyFounded'; bodyId: BodyId }
   | { type: 'colonyUpgraded'; bodyId: BodyId; level: number }
   | { type: 'convoyDelivered'; bodyId: BodyId; resources: ResourceAmounts }
+  | { type: 'systemUnlocked'; systemId: StarSystemId }
   | { type: 'raidIncoming'; originBodyId: BodyId; arrivalTime: SimSeconds }
   | { type: 'battleResolved'; reportId: string; bodyId: BodyId; kind: BattleKind; outcome: BattleOutcome }
   | { type: 'outpostRegrouped'; bodyId: BodyId }
@@ -400,7 +401,8 @@ export type GameCommand =
   | { type: 'setColonySpecialization'; bodyId: BodyId; specialization: ColonySpecialization }
   | { type: 'configureTradeRoute'; colonyBodyId: BodyId; freighters: number; enabled: boolean }
   | { type: 'dispatchTradeRouteNow'; colonyBodyId: BodyId }
-  | { type: 'removeTradeRoute'; colonyBodyId: BodyId };
+  | { type: 'removeTradeRoute'; colonyBodyId: BodyId }
+  | { type: 'unlockSystem'; systemId: StarSystemId };
 
 export type CommandError =
   | 'insufficientResources'
@@ -425,6 +427,10 @@ export type CommandError =
   | 'colonyNotFound'
   | 'colonyUpgradeBusy'
   | 'maxColonyLevelReached'
-  | 'routeBusy';
+  | 'routeBusy'
+  | 'systemUnknown'
+  | 'systemAlreadyUnlocked'
+  | 'systemTierLocked'
+  | 'systemLocked';
 
 export type CommandResult = { ok: true; state: GameState } | { ok: false; error: CommandError };

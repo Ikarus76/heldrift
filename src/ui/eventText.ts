@@ -1,6 +1,6 @@
 import { RESOURCE_TYPES, SHIP_TYPES, type GameEvent, type ResourceAmounts, type ShipCounts } from '../simulation/index.ts';
 import { t } from '../i18n/index.ts';
-import { bodyName, missionName, moduleName, outcomeName, resourceName, shipName, techName } from '../i18n/names.ts';
+import { bodyName, missionName, moduleName, outcomeName, resourceName, shipName, systemName, techName } from '../i18n/names.ts';
 import { formatAmount } from '../utils/format.ts';
 
 export function formatResourceList(amounts: Partial<ResourceAmounts>): string {
@@ -53,6 +53,8 @@ export function formatEvent(event: GameEvent): string {
       });
     case 'outpostRegrouped':
       return t('event.outpostRegrouped', { body: bodyName(event.bodyId) });
+    case 'systemUnlocked':
+      return t('event.systemUnlocked', { system: systemName(event.systemId) });
   }
 }
 
@@ -67,7 +69,8 @@ export function eventTone(event: GameEvent): 'info' | 'success' | 'error' {
     event.type === 'researchCompleted' ||
     event.type === 'colonyFounded' ||
     event.type === 'colonyUpgraded' ||
-    event.type === 'convoyDelivered'
+    event.type === 'convoyDelivered' ||
+    event.type === 'systemUnlocked'
     ? 'success'
     : 'info';
 }

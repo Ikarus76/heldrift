@@ -28,6 +28,12 @@ export const en = {
 
   'nav.title': 'Helios System',
   'nav.overview': 'System Overview',
+  'nav.newSystemNotice': 'New system discovered',
+
+  'system.helios-system.name': 'Helios',
+  'system.ignis-system.name': 'Ignis',
+  'system.krios-system.name': 'Krios',
+  'system.veila-system.name': 'Veila',
   'nav.station': 'Orbital Station',
   'nav.home': 'Home world',
 
@@ -301,6 +307,7 @@ export const en = {
   'event.raidIncoming': 'Alert: Hostile raid launched from {body}!',
   'event.battleResolved': '{kind} at {body}: {outcome}',
   'event.outpostRegrouped': 'Hostile outpost re-established at {body}',
+  'event.systemUnlocked': 'Hyperlane charted: the {system} system is now reachable!',
   'log.title': 'Event Log',
   'log.empty': 'No events yet.',
 
@@ -327,6 +334,10 @@ export const en = {
   'error.colonyUpgradeBusy': 'Colony upgrade already in progress',
   'error.maxColonyLevelReached': 'Maximum colony tier reached',
   'error.routeBusy': 'Wait for the active convoy to return before resizing this route',
+  'error.systemUnknown': 'Unknown star system',
+  'error.systemAlreadyUnlocked': 'This star system is already unlocked',
+  'error.systemTierLocked': 'Astrocartography level too low to chart this system (see Quantum Astrometry)',
+  'error.systemLocked': 'Chart a hyperlane to this system first: unlock it via Star Chart command',
 
   'toast.welcomeBack': 'Welcome back, Commander. {time} of offline progress simulated.',
   'toast.newGame': 'New command established. Build a Shipyard to start expanding.',

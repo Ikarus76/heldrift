@@ -30,6 +30,12 @@ export const TECHS: Record<TechId, TechDefinition> = {
     baseDuration: 22,
     durationGrowth: 1.4,
   },
+  /*
+   * NOTE (stage 2): maxLevel intentionally stays at 4. Hyperlane charting only
+   * consumes Astrocartography levels 1-3 (one per system tier, see
+   * data/systems.ts SYSTEM_UNLOCK_REQUIREMENTS); the surplus level 4 keeps its
+   * existing rewards (survey bonus + fleet capacity) as an endgame perk.
+   */
   astrocartography: {
     id: 'astrocartography',
     maxLevel: 4,

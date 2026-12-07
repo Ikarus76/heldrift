@@ -32,6 +32,8 @@ interface UiStore {
   preferredMission: MissionType | null;
   selectedReportId: string | null;
   toasts: Toast[];
+  /** Decent HUD hint: a hyperlane unlock happened since the last dismissal. */
+  newSystemNotice: boolean;
 
   selectBody: (bodyId: BodyId | null) => void;
   focusSystem: () => void;
@@ -46,6 +48,8 @@ interface UiStore {
   openBattleReport: (reportId: string | null) => void;
   pushToast: (tone: ToastTone, message: string) => void;
   dismissToast: (id: number) => void;
+  flagNewSystemNotice: () => void;
+  dismissNewSystemNotice: () => void;
 }
 
 /** Pure view state. Never contains game rules or simulation data. */
@@ -59,6 +63,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
   preferredMission: null,
   selectedReportId: null,
   toasts: [],
+  newSystemNotice: false,
 
   selectBody: (bodyId) => {
     if (bodyId === null) {
@@ -96,4 +101,6 @@ export const useUiStore = create<UiStore>()((set, get) => ({
     setTimeout(() => get().dismissToast(id), TOAST_LIFETIME_MS);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((toast) => toast.id !== id) })),
+  flagNewSystemNotice: () => set({ newSystemNotice: true }),
+  dismissNewSystemNotice: () => set({ newSystemNotice: false }),
 }));

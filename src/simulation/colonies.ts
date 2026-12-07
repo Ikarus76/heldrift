@@ -13,9 +13,10 @@ import {
 import { COLONY_PROFILES } from './data/colonies.ts';
 import { SHIPS } from './data/ships.ts';
 import { pushEvent } from './events.ts';
+import { computeLegCost, createShipCounts } from './fleets.ts';
 import { distanceVec } from './math.ts';
 import { getBodyPosition } from './orbits.ts';
-import { getFuelMultiplier, getSpeedMultiplier, getStationMiningMultiplier } from './research.ts';
+import { getSpeedMultiplier, getStationMiningMultiplier } from './research.ts';
 import { addResources, canAfford, createResources, scaleResources, subtractResources } from './resources.ts';
 import {
   RESOURCE_TYPES,
@@ -195,12 +196,13 @@ export function isRouteConvoyInFlight(state: GameState, routeId: string): boolea
 }
 
 export function getRouteConvoyFuelCost(state: GameState, colonyBodyId: BodyId, freighters: number): number {
-  const distance = distanceVec(
-    getBodyPosition(state.homeBodyId, state.simTime),
-    getBodyPosition(colonyBodyId, state.simTime),
+  return computeLegCost(
+    createShipCounts({ freighter: freighters }),
+    state.homeBodyId,
+    colonyBodyId,
+    state.simTime,
+    state.research,
   );
-  const burnPerUnit = freighters * SHIPS.freighter.fuelPerDistance;
-  return Math.ceil(distance * burnPerUnit * 2 * getFuelMultiplier(state.research));
 }
 
 export function loadCargoFromDepot(

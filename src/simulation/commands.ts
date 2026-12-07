@@ -6,6 +6,7 @@ import {
   upgradeColony,
 } from './colonies.ts';
 import { queueModule } from './construction.ts';
+import { unlockSystem } from './galaxy.ts';
 import { dispatchFleet } from './fleets.ts';
 import { cancelResearch, startResearch } from './research.ts';
 import { queueShips } from './shipyard.ts';
@@ -27,6 +28,8 @@ export function applyCommand(state: GameState, command: GameCommand): CommandRes
       return cancelResearch(state);
     case 'dispatchFleet':
       return dispatchFleet(state, command.order);
+    case 'unlockSystem':
+      return unlockSystem(state, command.systemId);
     case 'upgradeColony':
       return upgradeColony(state, command.bodyId);
     case 'setColonySpecialization':

@@ -17,6 +17,7 @@ export * from './shipyard.ts';
 export * from './colonies.ts';
 export * from './combat.ts';
 export * from './fleets.ts';
+export * from './galaxy.ts';
 export * from './commands.ts';
 export * from './engine.ts';
 export * from './initialState.ts';

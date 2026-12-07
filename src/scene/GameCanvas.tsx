@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber';
 import { Stars } from '@react-three/drei';
-import { BODY_IDS } from '../simulation/index.ts';
+import { BODY_IDS, STAR_SYSTEMS } from '../simulation/index.ts';
 import { Sun } from './Sun.tsx';
 import { Planet } from './bodies/Planet.tsx';
 import { OrbitLine } from './bodies/OrbitLine.tsx';
@@ -10,6 +10,9 @@ import { FleetLayer } from './fleet/FleetLayer.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import { Effects } from './Effects.tsx';
 import { SpaceBackdrop } from './SpaceBackdrop.tsx';
+
+/** One sun per star system, placed at the system's world origin (stage 2). */
+const REMOTE_LIGHT_INTENSITY = 1.1;
 
 /** Root of the 3D layer. Reads from the stores, never mutates game state. */
 export function GameCanvas() {
@@ -27,7 +30,13 @@ export function GameCanvas() {
       <hemisphereLight args={['#4a6fa5', '#0b0d18', 0.35]} />
       <Stars radius={900} depth={150} count={7000} factor={5} saturation={0.35} fade speed={0.4} />
 
-      <Sun />
+      {STAR_SYSTEMS.map((system, index) => (
+        <Sun
+          key={system.id}
+          position={[system.worldOrigin.x, system.worldOrigin.y, system.worldOrigin.z]}
+          lightIntensity={index === 0 ? 2.6 : REMOTE_LIGHT_INTENSITY}
+        />
+      ))}
       {BODY_IDS.map((id) => (
         <OrbitLine key={`orbit-${id}`} bodyId={id} />
       ))}

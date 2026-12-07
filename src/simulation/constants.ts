@@ -52,6 +52,16 @@ export const ROUND_TRIP_FUEL_FACTOR = 2;
 export const MIN_TRAVEL_TIME = 2;
 export const MAX_SURVEY_POWER = 6;
 
+/**
+ * Interstellar hyperlane economics (stage 2). Crossing between star systems
+ * happens through a jump gate: the gate transit charges a FLAT Helium-3 toll
+ * (scaled by the fleet's total drive signature, independent of the galactic
+ * distance) on top of the conventional intra-system approach legs. Without
+ * the flat rate, fuel would scale linearly with light-year distances and make
+ * interstellar flights unaffordable.
+ */
+export const INTERSTELLAR_JUMP_FUEL = 750;
+
 /** Yield multiplier on Harvest missions while a hostile outpost is active at the target. */
 export const BLOCKADE_HARVEST_FACTOR = 0.65;
 

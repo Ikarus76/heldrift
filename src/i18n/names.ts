@@ -7,6 +7,7 @@ import type {
   ModuleType,
   ResourceType,
   ShipType,
+  StarSystemId,
   TechId,
 } from '../simulation/index.ts';
 import { t } from './index.ts';
@@ -15,6 +16,8 @@ import { t } from './index.ts';
 export const bodyName = (id: BodyId): string => t(`body.${id}.name` as const);
 export const bodyClass = (id: BodyId): string => t(`body.${id}.class` as const);
 export const bodyDescription = (id: BodyId): string => t(`body.${id}.description` as const);
+
+export const systemName = (id: StarSystemId): string => t(`system.${id}.name` as const);
 
 export const moduleName = (type: ModuleType): string => t(`module.${type}.name` as const);
 export const moduleDescription = (type: ModuleType): string => t(`module.${type}.description` as const);

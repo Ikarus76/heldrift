@@ -1,5 +1,6 @@
 import { BODIES } from './data/bodies.ts';
-import { distanceVec, lengthVec } from './math.ts';
+import { getSystemForBody } from './data/systems.ts';
+import { distanceVec, lengthVec, subVec } from './math.ts';
 import type { BodyId, OrbitalElements, SimSeconds, Vec3 } from './types.ts';
 
 const TWO_PI = Math.PI * 2;
@@ -54,8 +55,23 @@ export function getOrbitPosition(orbit: OrbitalElements, time: SimSeconds): Vec3
   return getOrbitPointAtEccentricAnomaly(orbit, eccentricAnomaly);
 }
 
-/** Single source of truth for body positions (used by rendering AND game logic). */
+/**
+ * Single source of truth for body positions (used by rendering AND game logic).
+ *
+ * World coordinates: the Kepler solution is computed inside the owning
+ * system's local frame (star at the origin) and then translated by the
+ * system's `worldOrigin`. For the home system (origin 0,0,0) the orbit point
+ * is returned unchanged, so all pre-stage-2 Helios positions stay bit-identical.
+ */
 export function getBodyPosition(bodyId: BodyId, time: SimSeconds): Vec3 {
+  const position = getOrbitPosition(BODIES[bodyId].orbit, time);
+  const origin = getSystemForBody(bodyId).worldOrigin;
+  if (origin.x === 0 && origin.y === 0 && origin.z === 0) return position;
+  return { x: position.x + origin.x, y: position.y + origin.y, z: position.z + origin.z };
+}
+
+/** Local-frame position of a body relative to its own system's star. */
+export function getLocalBodyPosition(bodyId: BodyId, time: SimSeconds): Vec3 {
   return getOrbitPosition(BODIES[bodyId].orbit, time);
 }
 
@@ -63,8 +79,9 @@ export function getBodyDistance(a: BodyId, b: BodyId, time: SimSeconds): number 
   return distanceVec(getBodyPosition(a, time), getBodyPosition(b, time));
 }
 
+/** Distance of a body from its OWN system's star (used for leg-cost decomposition). */
 export function getDistanceToSun(bodyId: BodyId, time: SimSeconds): number {
-  return lengthVec(getBodyPosition(bodyId, time));
+  return lengthVec(subVec(getBodyPosition(bodyId, time), getSystemForBody(bodyId).worldOrigin));
 }
 
 /** Closed polyline approximating the orbit ellipse (first point == last point). */

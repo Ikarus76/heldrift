@@ -50,10 +50,22 @@ export function SystemNavigator() {
   const outposts = useGameStore((s) => s.game.outposts);
   const selectedBodyId = useUiStore((s) => s.selectedBodyId);
   const focusKind = useUiStore((s) => s.cameraFocus.kind);
-  const { selectBody, focusSystem, focusStation } = useUiStore.getState();
+  const newSystemNotice = useUiStore((s) => s.newSystemNotice);
+  const { selectBody, focusSystem, focusStation, dismissNewSystemNotice } = useUiStore.getState();
 
   return (
     <Panel title={t('nav.title')} className="w-60" bodyClassName="!px-2 !py-2">
+      {newSystemNotice && (
+        <button
+          type="button"
+          onClick={dismissNewSystemNotice}
+          title={t('nav.newSystemNotice')}
+          className="mb-1.5 flex w-full items-center gap-1.5 rounded-md border border-accent-cyan/30 bg-accent-cyan/10 px-2 py-1 text-[10px] tracking-wide text-accent-cyan transition-opacity hover:opacity-70"
+        >
+          <span className="h-1 w-1 shrink-0 animate-pulse rounded-full bg-accent-cyan" />
+          <span className="truncate">✦ {t('nav.newSystemNotice')}</span>
+        </button>
+      )}
       <NavItem label={t('nav.overview')} color="#ffd08a" active={focusKind === 'system'} onClick={focusSystem} />
       {BODY_IDS.map((id) => {
         const colony = colonies[id];

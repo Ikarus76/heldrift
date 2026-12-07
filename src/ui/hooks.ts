@@ -69,6 +69,7 @@ export function useEventToasts(): void {
       const ui = useUiStore.getState();
       for (const event of fresh.slice(0, MAX_TOASTS_PER_TICK).reverse()) {
         ui.pushToast(eventTone(event), formatEvent(event));
+        if (event.type === 'systemUnlocked') ui.flagNewSystemNotice();
       }
     });
   }, []);

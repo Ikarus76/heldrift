@@ -1,6 +1,7 @@
 import {
   BLOCKADE_HARVEST_FACTOR,
   CONVOY_TURNAROUND_SECONDS,
+  INTERSTELLAR_JUMP_FUEL,
   MAX_SURVEY_POWER,
   MIN_TRAVEL_TIME,
   OUTPOST_REBUILD_DELAY,
@@ -8,6 +9,7 @@ import {
 } from './constants.ts';
 import { loadCargoFromDepot } from './colonies.ts';
 import { BODIES } from './data/bodies.ts';
+import { getSystemForBody, isSystemUnlocked } from './data/systems.ts';
 import { SHIPS } from './data/ships.ts';
 import {
   appendBattleReport,
@@ -32,7 +34,7 @@ import {
   subVec,
   vec3,
 } from './math.ts';
-import { getBodyPosition } from './orbits.ts';
+import { getBodyPosition, getDistanceToSun } from './orbits.ts';
 import {
   createInitialResearch,
   getAttackMultiplier,
@@ -111,6 +113,56 @@ export function getFuelCost(
   return Math.ceil(distance * burnPerUnit * ROUND_TRIP_FUEL_FACTOR * getFuelMultiplier(research));
 }
 
+/* ------------------------------------------------------------------ */
+/* Interstellar legs & jump-gate fuel economics                        */
+/* ------------------------------------------------------------------ */
+
+/** Total drive signature (He-3 burned per distance unit) of the fleet composition. */
+function getTotalBurnPerUnit(ships: ShipCounts): number {
+  return SHIP_TYPES.reduce((sum, type) => sum + ships[type] * SHIPS[type].fuelPerDistance, 0);
+}
+
+/** Whether a leg leaves the origin's star system (hyperlane transit required). */
+export function isInterstellarLeg(from: BodyId, to: BodyId): boolean {
+  return getSystemForBody(from).id !== getSystemForBody(to).id;
+}
+
+/**
+ * Flat jump-gate toll for a hyperlane transit. Scales with the fleet's drive
+ * signature (bigger fleets pay more), but is deliberately INDEPENDENT of the
+ * galactic distance between the two systems — otherwise interstellar fuel
+ * costs would grow linearly with light-years and be unpayable.
+ */
+export function getJumpGateFuel(ships: ShipCounts, research: TechLevels = createInitialResearch()): number {
+  return Math.ceil(INTERSTELLAR_JUMP_FUEL * getTotalBurnPerUnit(ships) * getFuelMultiplier(research));
+}
+
+/**
+ * Single source of truth for leg fuel costs (stage 2).
+ *
+ * Same-system legs: the historical formula (see getFuelCost) — unchanged, so
+ * intra-Helios flights cost exactly what they did before stage 2.
+ *
+ * Cross-system legs: flat jump-gate toll + intra-system approach shares on
+ * each side (each body's distance to ITS OWN star, round-trip factored).
+ */
+export function computeLegCost(
+  ships: ShipCounts,
+  from: BodyId,
+  to: BodyId,
+  time: SimSeconds,
+  research: TechLevels = createInitialResearch(),
+): number {
+  if (!isInterstellarLeg(from, to)) {
+    return getFuelCost(ships, distanceVec(getBodyPosition(from, time), getBodyPosition(to, time)), research);
+  }
+  const intraApproach = getDistanceToSun(from, time) + getDistanceToSun(to, time);
+  return (
+    getJumpGateFuel(ships, research) +
+    Math.ceil(intraApproach * getTotalBurnPerUnit(ships) * ROUND_TRIP_FUEL_FACTOR * getFuelMultiplier(research))
+  );
+}
+
 export function getMissionYield(
   state: GameState,
   mission: MissionType,
@@ -175,8 +227,9 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
     getBodyPosition(order.targetBodyId, state.simTime),
   );
   const speed = getFleetSpeed(order.ships, state.research);
-  // Colonize missions with a solo Colony Ark only need one-way propellant, but keeping round-trip reserves covers escorts safely.
-  const fuelCost = getFuelCost(order.ships, distance, state.research);
+  // Single source of truth: historical formula within Helios, jump-gate flat
+  // toll + intra-system approaches for interstellar legs.
+  const fuelCost = computeLegCost(order.ships, state.homeBodyId, order.targetBodyId, state.simTime, state.research);
   const outpost = state.outposts[order.targetBodyId];
   const blockaded = isOutpostActive(outpost);
   const colonized = Boolean(state.colonies[order.targetBodyId]);
@@ -185,6 +238,7 @@ export function previewDispatch(state: GameState, order: DispatchOrder): Dispatc
 
   let error: CommandError | null = null;
   if (order.targetBodyId === state.homeBodyId || !(order.targetBodyId in BODIES)) error = 'invalidTarget';
+  else if (!isSystemUnlocked(state, getSystemForBody(order.targetBodyId).id)) error = 'systemLocked';
   else if (SHIP_TYPES.some((type) => !Number.isInteger(order.ships[type]) || order.ships[type] < 0))
     error = 'invalidCount';
   else if (totalShips(order.ships) === 0) error = 'noShipsSelected';
