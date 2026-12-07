@@ -13,13 +13,14 @@ import {
 import { useGameStore } from '../../store/gameStore.ts';
 import { useUiStore } from '../../store/uiStore.ts';
 import { t } from '../../i18n/index.ts';
-import { errorMessage, moduleDescription, moduleName } from '../../i18n/names.ts';
+import { errorMessage, moduleDescription, moduleUnlockHint, moduleName, techName } from '../../i18n/names.ts';
 import { formatDuration } from '../../utils/format.ts';
 import { HudButton } from '../components/HudButton.tsx';
 import { Panel, SectionTitle } from '../components/Panel.tsx';
 import { ProgressBar } from '../components/ProgressBar.tsx';
 import { CostList } from '../components/ResourceIcon.tsx';
 import { describeModuleEffects, notifyCommandError } from '../uiHelpers.ts';
+import { techsUnlockedByModule } from '../treeLayout.ts';
 
 /** Station construction menu: queue + one card per module type. */
 export function BuildMenu() {
@@ -95,6 +96,22 @@ function ModuleCard({ game, type }: { game: GameState; type: ModuleType }) {
         </span>
       </div>
       <p className="text-[11px] leading-snug text-slate-400">{moduleDescription(type)}</p>
+      {/*
+       * Research-facing unlock info, one line per card: the visible list is
+       * derived from TECHS[*].requiredModule (inverse map in treeLayout.ts),
+       * the tooltip carries the hand-written i18n unlockHint for nachlesen.
+       */}
+      <div
+        className="font-mono text-[10px] text-slate-500"
+        title={moduleUnlockHint(type)}
+      >
+        {(() => {
+          const unlockedTechs = techsUnlockedByModule(type);
+          return unlockedTechs.length > 0
+            ? t('build.requiredFor', { techs: unlockedTechs.map(techName).join(', ') })
+            : t('build.requiredForNone');
+        })()}
+      </div>
       <ul className="font-mono text-[10px] text-accent-green/80">
         {describeModuleEffects(type).map((line) => (
           <li key={line} className={line.includes('−') ? 'text-accent-amber/80' : ''}>

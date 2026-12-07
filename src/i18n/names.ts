@@ -21,6 +21,7 @@ export const systemName = (id: StarSystemId): string => t(`system.${id}.name` as
 
 export const moduleName = (type: ModuleType): string => t(`module.${type}.name` as const);
 export const moduleDescription = (type: ModuleType): string => t(`module.${type}.description` as const);
+export const moduleUnlockHint = (type: ModuleType): string => t(`module.${type}.unlockHint` as const);
 
 export const shipName = (type: ShipType): string => t(`ship.${type}.name` as const);
 export const shipDescription = (type: ShipType): string => t(`ship.${type}.description` as const);

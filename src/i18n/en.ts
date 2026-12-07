@@ -134,18 +134,26 @@ export const en = {
 
   'module.solarArray.name': 'Solar Array',
   'module.solarArray.description': 'Photovoltaic wings that power the station.',
+  'module.solarArray.unlockHint': 'Unlocks: dependable station power for every production and research module.',
   'module.alloyRefinery.name': 'Alloy Refinery',
   'module.alloyRefinery.description': 'Smelts asteroid ore into structural alloys.',
+  'module.alloyRefinery.unlockHint': 'Unlocks: the alloy pipeline funding construction, ships and station upkeep.',
   'module.heliumExtractor.name': 'Helium Siphon',
   'module.heliumExtractor.description': 'Collects Helium-3 from the solar wind.',
+  'module.heliumExtractor.unlockHint': 'Unlocks: the helium-3 fuel cycle for reactors, convoys and fleet legs.',
   'module.quantumLab.name': 'Quantum Forge',
   'module.quantumLab.description': 'Stabilises exotic matter and accelerates research.',
+  'module.quantumLab.unlockHint':
+    'Unlocks: research gate for Plasma Weaponry and Harmonic Shielding (advanced doctrine).',
   'module.navArray.name': 'Sensor Array',
   'module.navArray.description': 'Deep-space sensors that generate nav-data and unlock astrometry.',
+  'module.navArray.unlockHint': 'Unlocks: research gate for Quantum Astrometry (deep-space sciences & hyperlanes).',
   'module.shipyard.name': 'Shipyard',
   'module.shipyard.description': 'Orbital slipway for constructing starships.',
+  'module.shipyard.unlockHint': 'Unlocks: ship production — scouts, freighters, escorts and warships.',
   'module.shieldGenerator.name': 'Shield Generator',
   'module.shieldGenerator.description': 'Projects a defensive energy bubble and point-defense grid.',
+  'module.shieldGenerator.unlockHint': 'Unlocks: passive station defense that blunts raider strikes.',
 
   'effect.production': '{value} {resource}/min',
   'effect.energy': '{value} Energy',
@@ -161,24 +169,38 @@ export const en = {
   'research.labSpeed': 'Lab speed ×{value}',
   'research.requiresModule': 'Requires {module}',
   'research.requiresTech': 'Requires {tech} Lv.{level}',
+  'research.chainMet': '↳ {tech} Lv.{level} chain unlocked',
+  'research.layerHint': 'Doctrine tier {layer} · prerequisites flow downward',
+  'research.layer.core': 'Core Operations',
+  'research.layer.expansion': 'Expansion & Defense',
+  'research.layer.frontier': 'Frontier Sciences',
+
+  'build.requiredFor': '🔬 Required for: {techs}',
+  'build.requiredForNone': 'Requires: none',
 
   'tech.ionDrives.name': 'Ion Thrusters',
-  'tech.ionDrives.description': 'High-impulse ion plumes increase fleet cruise velocity.',
+  'tech.ionDrives.description':
+    'Equipping fleets with ion thrusters raises cruise velocity so much that belt runs, survey sweeps and interstellar legs finish distinctly sooner — more missions per shift.',
   'tech.ionDrives.effect': '+15% fleet speed / level',
   'tech.fusionContainment.name': 'Helium-3 Catalysis',
-  'tech.fusionContainment.description': 'Magnetic pinch injectors cut propellant burn and boost reactor output.',
+  'tech.fusionContainment.description':
+    'Hardened magnetic containment burns helium-3 far hotter: convoy and fleet fuel bills shrink while the station gains surplus energy for hungry production modules.',
   'tech.fusionContainment.effect': '−10% fuel burn & +10% station energy / level',
   'tech.miningLasers.name': 'Deep-Core Mining',
-  'tech.miningLasers.description': 'Resonant fracture beams extract richer yields from ore and gas.',
+  'tech.miningLasers.description':
+    'Resonant fracture beams crack dense ore veins and pressured gas shells that older lasers only scar: every harvest mission returns a measurably fuller hold.',
   'tech.miningLasers.effect': '+20% harvest yield & +10% station mining / level',
   'tech.astrocartography.name': 'Quantum Astrometry',
-  'tech.astrocartography.description': 'Phase-locked telemetry unlocks Colony Arks and expands fleet control.',
+  'tech.astrocartography.description':
+    'Phase-locked astrometry charts hyperlanes beyond Helios, one tier per level. Lv.1: Unlocks Tier-1 star systems (Ignis) · Lv.2: Tier-2 (Veila) · Lv.3: Tier-3 (Krios)',
   'tech.astrocartography.effect': '+1 fleet slot & +25% survey / level (Lv.1: Colony Ark)',
   'tech.plasmaWeapons.name': 'Plasma Weaponry',
-  'tech.plasmaWeapons.description': 'Superheated bolt batteries. Level 1 unlocks heavy Frigate hulls.',
+  'tech.plasmaWeapons.description':
+    'Arms the fleet with superheated bolt batteries — researching them is what makes heavy Frigate hulls dockable, turning fortified outposts into takable targets.',
   'tech.plasmaWeapons.effect': '+20% weapon damage / level (Lv.1: Frigate)',
   'tech.harmonicShields.name': 'Harmonic Shielding',
-  'tech.harmonicShields.description': 'Multi-layered field harmonics reinforce ship hulls and station shields.',
+  'tech.harmonicShields.description':
+    'Field harmonics tuned to the hull lattice let ships and the station absorb far heavier hits — the margin between deterring a raid and limping home from one.',
   'tech.harmonicShields.effect': '+25% hull & shield strength / level',
 
   'colonies.title': 'Colonies & Convoy Logistics',
