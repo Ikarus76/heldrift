@@ -11,6 +11,7 @@ import {
   type GameState,
   type ModuleType,
   type ShipType,
+  type StarSystemId,
   type TechId,
 } from '../simulation/index.ts';
 import { saveLocal, sendRemoteCommand, syncRemoteSession } from './persistence.ts';
@@ -37,6 +38,7 @@ interface GameStore {
   buildShips: (type: ShipType, count: number) => CommandError | null;
   startResearch: (techId: TechId) => CommandError | null;
   cancelResearch: () => CommandError | null;
+  unlockSystem: (systemId: StarSystemId) => CommandError | null;
   launchFleet: (order: DispatchOrder) => CommandError | null;
   upgradeColony: (bodyId: BodyId) => CommandError | null;
   setColonySpecialization: (bodyId: BodyId, specialization: ColonySpecialization) => CommandError | null;
@@ -115,6 +117,7 @@ export const useGameStore = create<GameStore>()((set, get) => {
     buildShips: (shipType, count) => executeCommand({ type: 'buildShips', shipType, count }),
     startResearch: (techId) => executeCommand({ type: 'startResearch', techId }),
     cancelResearch: () => executeCommand({ type: 'cancelResearch' }),
+    unlockSystem: (systemId) => executeCommand({ type: 'unlockSystem', systemId }),
     launchFleet: (order) => executeCommand({ type: 'dispatchFleet', order }),
     upgradeColony: (bodyId) => executeCommand({ type: 'upgradeColony', bodyId }),
     setColonySpecialization: (bodyId, specialization) =>

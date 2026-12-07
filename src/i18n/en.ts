@@ -29,6 +29,10 @@ export const en = {
   'nav.title': 'Helios System',
   'nav.overview': 'System Overview',
   'nav.newSystemNotice': 'New system discovered',
+  'nav.groupUncharted': 'Uncharted',
+  'nav.unlock': 'Unlock',
+  'nav.lockedByAstro': 'Astro Lv.{level} required',
+  'nav.interstellarTooltip': 'Interstellar body · reach via charted hyperlane',
 
   'system.helios-system.name': 'Helios',
   'system.ignis-system.name': 'Ignis',
