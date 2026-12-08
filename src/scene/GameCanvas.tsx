@@ -11,6 +11,7 @@ import { CameraRig } from './CameraRig.tsx';
 import { Effects } from './Effects.tsx';
 import { SpaceBackdrop } from './SpaceBackdrop.tsx';
 import { SpaceEnvironment } from './materials/SpaceEnvironment.tsx';
+import { PerfProbe } from './PerfProbe.tsx';
 
 /** One sun per star system, placed at the system's world origin (stage 2). */
 const REMOTE_LIGHT_INTENSITY = 1.1;
@@ -61,6 +62,7 @@ export function GameCanvas() {
 
       <CameraRig />
       <Effects />
+      <PerfProbe />
     </Canvas>
   );
 }

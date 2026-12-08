@@ -4,12 +4,18 @@ import { MeshBasicMaterial, type Mesh } from 'three';
 import { getConstructionProgress, type ConstructionJob } from '../../simulation/index.ts';
 import { getRenderSimTime } from '../../store/simClock.ts';
 import { GLOW } from '../colors.ts';
+import { createFresnelSkin } from '../materials/fresnelMaterial.ts';
 import { SLOT_TRANSFORMS } from './stationLayout.ts';
 
 const LENGTH = 0.7;
 const START_X = 0.06;
 
-/** Holographic placeholder for a module under construction (fills up with progress). */
+/**
+ * Holographic placeholder for a module under construction (fills up with
+ * progress). Stage-5 commit B: the solid fill became a fresnel-skinned
+ * physical material (bright grazing edges, alpha ramp) — still additive and
+ * depth-write-free, so it stays readable as a hologram.
+ */
 export function ConstructionHologram({ job, active }: { job: ConstructionJob; active: boolean }) {
   const transform = SLOT_TRANSFORMS[job.slot];
   const fillRef = useRef<Mesh>(null);
@@ -27,14 +33,7 @@ export function ConstructionHologram({ job, active }: { job: ConstructionJob; ac
     [active],
   );
   const fillMaterial = useMemo(
-    () =>
-      new MeshBasicMaterial({
-        color: GLOW.cyanSoft,
-        transparent: true,
-        opacity: 0.28,
-        toneMapped: false,
-        depthWrite: false,
-      }),
+    () => createFresnelSkin({ color: GLOW.cyanSoft, opacity: 0.22, rimStrength: 0.75, power: 2.4 }),
     [],
   );
   useEffect(() => () => frameMaterial.dispose(), [frameMaterial]);
