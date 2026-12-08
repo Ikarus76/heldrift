@@ -1,0 +1,326 @@
+<!doctype html>
+<!--
+  HELIOS DRIFT — PBR material preview (stage 5, commit A companion).
+  Flat, self-contained HTML: no build step, no repo tooling needed.
+  Open directly (or `npx serve pbr-preview`).
+
+  The texture-generator code below is an INLINE EXTRACT of
+  src/scene/materials/pbrLibrary.ts (plain-JS transcription, kept in sync by
+  hand on purpose so this file stays greppable/portable). Swap the library to
+  ambientCG/PolyHaven scans later and only this extractor mirrors it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Helios Drift — PBR Library Preview</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #05070c; color: #cfe6f5; font: 12px/1.5 monospace; }
+  #hud { position: fixed; top: 10px; left: 12px; z-index: 2; user-select: none; }
+  #hud h1 { font-size: 14px; letter-spacing: .2em; color: #3ee8ff; margin: 0 0 4px; }
+  #hud small { color: #6a7d8c; }
+</style>
+<script type="importmap">
+  { "imports": {
+      "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+  } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <h1>PBR LIBRARY PREVIEW</h1>
+  <small>procedural hull materials — drag to orbit, wheel to zoom</small>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ====================== INLINE EXTRACT: pbrLibrary generators ====================== */
+
+const TILE = 256;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCanvas(width, height = width) {
+  const c = document.createElement('canvas');
+  c.width = width; c.height = height;
+  return [c, c.getContext('2d')];
+}
+function hexRgb(hex) {
+  const c = new THREE.Color(hex);
+  return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+}
+function shade(rgbv, f) {
+  const cl = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${cl(rgbv[0])},${cl(rgbv[1])},${cl(rgbv[2])})`;
+}
+function toTexture(canvas, srgb) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function normalFromHeight(height, strength) {
+  const size = height.width;
+  const src = height.getContext('2d').getImageData(0, 0, size, size).data;
+  const [canvas, ctx] = makeCanvas(size);
+  const img = ctx.createImageData(size, size);
+  const at = (x, y) => src[((y + size) % size) * size * 4 + ((x + size) % size) * 4] / 255;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) -
+               (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+    const dy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) -
+               (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+    const nx = -dx * strength, ny = -dy * strength;
+    const len = Math.sqrt(nx * nx + ny * ny + 1);
+    const i = (y * size + x) * 4;
+    img.data[i] = ((nx / len) * 0.5 + 0.5) * 255;
+    img.data[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+    img.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+function addGrain(ctx, size, seed, alpha) {
+  const rand = mulberry32(seed);
+  ctx.save(); ctx.globalAlpha = alpha;
+  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) {
+    const v = Math.floor(rand() * 255);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.restore();
+}
+function paintPanelSet(style, seed) {
+  const rand = mulberry32(seed);
+  const [ac, actx] = makeCanvas(TILE);
+  const [hc, hctx] = makeCanvas(TILE);
+  const [rc, rctx] = makeCanvas(TILE);
+  const cells = 4, cw = TILE / cells;
+  hctx.fillStyle = 'rgb(128,128,128)'; hctx.fillRect(0, 0, TILE, TILE);
+  rctx.fillStyle = 'rgb(165,165,165)'; rctx.fillRect(0, 0, TILE, TILE);
+  for (let cy = 0; cy < cells; cy++) for (let cx = 0; cx < cells; cx++) {
+    const x = cx * cw, y = cy * cw;
+    const j = 1 + (rand() - 0.5) * 2 * style.jitter;
+    actx.fillStyle = shade(style.base, j);
+    actx.fillRect(x, y, cw, cw);
+    const rv = 165 - (j - 1) * 120 + (rand() - 0.5) * 18;
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`; rctx.fillRect(x + 2, y + 2, cw - 4, cw - 4);
+    if (rand() < style.insetProb) {
+      const m = 8 + rand() * 10, iv = 0.82 + rand() * 0.1;
+      actx.fillStyle = shade(style.base, j * iv);
+      actx.fillRect(x + m, y + m, cw - 2 * m, cw - 2 * m);
+      hctx.fillStyle = 'rgb(96,96,96)'; hctx.fillRect(x + m, y + m, cw - 2 * m, cw - 2 * m);
+    }
+    if (style.rivets) {
+      for (const [rx, ry] of [[6, 6], [cw - 6, 6], [6, cw - 6], [cw - 6, cw - 6]]) {
+        actx.fillStyle = shade(style.base, (200 + rand() * 40) / 180);
+        actx.beginPath(); actx.arc(x + rx, y + ry, 2.2, 0, 7); actx.fill();
+        hctx.fillStyle = 'rgb(225,225,225)';
+        hctx.beginPath(); hctx.arc(x + rx, y + ry, 2.4, 0, 7); hctx.fill();
+      }
+    }
+    actx.strokeStyle = 'rgba(10,14,20,0.75)'; actx.lineWidth = 2;
+    actx.strokeRect(x + 1, y + 1, cw - 2, cw - 2);
+    hctx.strokeStyle = 'rgb(60,60,60)'; hctx.lineWidth = 3;
+    hctx.strokeRect(x + 1.5, y + 1.5, cw - 3, cw - 3);
+    rctx.strokeStyle = 'rgb(210,210,210)'; rctx.lineWidth = 2;
+    rctx.strokeRect(x + 1, y + 1, cw - 2, cw - 2);
+  }
+  if (style.grime > 0) for (let i = 0; i < 26; i++) {
+    const x = rand() * TILE, y = rand() * TILE, h = 14 + rand() * 46;
+    actx.strokeStyle = `rgba(20,18,14,${0.05 + rand() * 0.1 * style.grime})`;
+    actx.lineWidth = 1 + rand() * 2;
+    actx.beginPath(); actx.moveTo(x, y); actx.lineTo(x + (rand() - 0.5) * 4, y + h); actx.stroke();
+    rctx.strokeStyle = 'rgba(235,235,235,0.25)'; rctx.lineWidth = 2;
+    rctx.beginPath(); rctx.moveTo(x, y); rctx.lineTo(x + 1, y + h); rctx.stroke();
+  }
+  if (style.weather) for (const w of style.weather.colors) for (let i = 0; i < 5; i++) {
+    if (rand() > style.weather.prob) continue;
+    const x = rand() * TILE, y = rand() * TILE, r = 6 + rand() * 20;
+    actx.globalAlpha = 0.12 + rand() * 0.2; actx.fillStyle = w;
+    actx.beginPath(); actx.ellipse(x, y, r, r * (0.5 + rand() * 0.6), rand() * Math.PI, 0, 7); actx.fill();
+    actx.globalAlpha = 1;
+  }
+  addGrain(actx, TILE, seed + 11, 0.04);
+  addGrain(hctx, TILE, seed + 12, 0.05);
+  addGrain(rctx, TILE, seed + 13, 0.06);
+  return { map: ac, normalMap: hc, roughnessMap: rc };
+}
+function paintWindowSet(seed) {
+  const rand = mulberry32(seed);
+  const [ac, actx] = makeCanvas(TILE);
+  const [hc, hctx] = makeCanvas(TILE);
+  const [rc, rctx] = makeCanvas(TILE);
+  const [ec, ectx] = makeCanvas(TILE);
+  const F = hexRgb('#232d3b'), FA = hexRgb('#141a24');
+  const GLOW = ['#8ef3ff', '#ffc985', '#dff8ff'];
+  actx.fillStyle = `rgb(${F.join(',')})`; actx.fillRect(0, 0, TILE, TILE);
+  hctx.fillStyle = 'rgb(70,70,70)'; hctx.fillRect(0, 0, TILE, TILE);
+  rctx.fillStyle = 'rgb(150,150,150)'; rctx.fillRect(0, 0, TILE, TILE);
+  ectx.fillStyle = '#000'; ectx.fillRect(0, 0, TILE, TILE);
+  const cols = 8, rows = 4, cw = TILE / cols, ch = TILE / rows;
+  for (let ry = 0; ry < rows; ry++) for (let cx = 0; cx < cols; cx++) {
+    const x = cx * cw, y = ry * ch, f = 0.9 + rand() * 0.25;
+    actx.fillStyle = `rgb(${Math.round(FA[0]*f)},${Math.round(FA[1]*f)},${Math.round(FA[2]*f)})`;
+    actx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
+    const wx = x + 5, wy = y + ch * 0.28, ww = cw - 10, wh = ch * 0.44;
+    const lit = rand() < 0.72, tint = GLOW[Math.floor(rand() * GLOW.length)];
+    actx.fillStyle = lit ? tint : '#05070c'; actx.fillRect(wx, wy, ww, wh);
+    rctx.fillStyle = 'rgb(65,65,65)'; rctx.fillRect(wx, wy, ww, wh);
+    if (lit) { ectx.fillStyle = tint; ectx.fillRect(wx, wy, ww, wh); }
+  }
+  addGrain(actx, TILE, seed + 21, 0.05);
+  return { map: ac, normalMap: hc, roughnessMap: rc, emissiveMap: ec };
+}
+function paintSolarSet(seed) {
+  const rand = mulberry32(seed);
+  const [ac, actx] = makeCanvas(TILE);
+  const [hc, hctx] = makeCanvas(TILE);
+  const [rc, rctx] = makeCanvas(TILE);
+  const A = hexRgb('#0b2145'), B = hexRgb('#14417f'), G = hexRgb('#aab4bf'), FR = hexRgb('#8f9aa6');
+  actx.fillStyle = `rgb(${FR.join(',')})`; actx.fillRect(0, 0, TILE, TILE);
+  hctx.fillStyle = 'rgb(210,210,210)'; hctx.fillRect(0, 0, TILE, TILE);
+  rctx.fillStyle = 'rgb(120,120,120)'; rctx.fillRect(0, 0, TILE, TILE);
+  const n = 4, cw = TILE / n, ch = TILE / n;
+  for (let ry = 0; ry < n; ry++) for (let cx = 0; cx < n; cx++) {
+    const x = cx * cw + 4, y = ry * ch + 4, w = cw - 8, h = ch - 8, t = rand();
+    actx.fillStyle = `rgb(${Math.round(A[0]+(B[0]-A[0])*t)},${Math.round(A[1]+(B[1]-A[1])*t)},${Math.round(A[2]+(B[2]-A[2])*t)})`;
+    actx.fillRect(x, y, w, h);
+    hctx.fillStyle = 'rgb(180,180,180)'; hctx.fillRect(x, y, w, h);
+    rctx.fillStyle = 'rgb(78,78,78)'; rctx.fillRect(x, y, w, h);
+    for (let b = 0; b < 3; b++) {
+      const bx = x + ((b + 1) * w) / 4 - 1.5;
+      actx.fillStyle = `rgb(${G.join(',')})`; actx.fillRect(bx, y, 3, h);
+      hctx.fillStyle = 'rgb(230,230,230)'; hctx.fillRect(bx, y, 3, h);
+      rctx.fillStyle = 'rgb(60,60,60)'; rctx.fillRect(bx, y, 3, h);
+    }
+    actx.globalAlpha = 0.35; actx.strokeStyle = `rgb(${G.join(',')})`; actx.lineWidth = 1;
+    for (let fx = x + 3; fx < x + w; fx += 5) { actx.beginPath(); actx.moveTo(fx, y); actx.lineTo(fx, y + h); actx.stroke(); }
+    actx.globalAlpha = 1;
+  }
+  addGrain(actx, TILE, seed + 31, 0.03);
+  return { map: ac, normalMap: hc, roughnessMap: rc };
+}
+function paintWallSet(seed) {
+  const rand = mulberry32(seed);
+  const [ac, actx] = makeCanvas(TILE);
+  const [hc, hctx] = makeCanvas(TILE);
+  const [rc, rctx] = makeCanvas(TILE);
+  const BASE = hexRgb('#8d8577');
+  actx.fillStyle = `rgb(${BASE.join(',')})`; actx.fillRect(0, 0, TILE, TILE);
+  hctx.fillStyle = 'rgb(130,130,130)'; hctx.fillRect(0, 0, TILE, TILE);
+  rctx.fillStyle = 'rgb(205,205,205)'; rctx.fillRect(0, 0, TILE, TILE);
+  for (let i = 0; i < 6; i++) {
+    const y = (i * TILE) / 6, f = 0.86 + rand() * 0.28;
+    actx.fillStyle = `rgb(${Math.round(BASE[0]*f)},${Math.round(BASE[1]*f)},${Math.round(BASE[2]*f)})`;
+    actx.fillRect(0, y + 1, TILE, TILE / 6 - 2);
+    hctx.fillStyle = 'rgb(112,112,112)'; hctx.fillRect(0, y, TILE, 2);
+  }
+  for (let i = 0; i < 30; i++) {
+    actx.globalAlpha = 0.05 + rand() * 0.08;
+    actx.fillStyle = rand() < 0.5 ? '#2a2620' : '#efece6';
+    actx.beginPath();
+    actx.ellipse(rand() * TILE, rand() * TILE, 6 + rand() * 22, 3 + rand() * 9, rand() * Math.PI, 0, 7);
+    actx.fill(); actx.globalAlpha = 1;
+  }
+  addGrain(actx, TILE, seed + 41, 0.09);
+  return { map: ac, normalMap: hc, roughnessMap: rc };
+}
+
+/* ============================ scene ============================ */
+
+const KINDS = [
+  ['hull-light',   () => paintPanelSet({ base: hexRgb('#a9b6c6'), jitter: .09, insetProb: .28, rivets: true, grime: .7 }, 1337)],
+  ['hull-dark',    () => paintPanelSet({ base: hexRgb('#4a5566'), jitter: .11, insetProb: .35, rivets: true, grime: 1 }, 2401)],
+  ['accent-rust',  () => paintPanelSet({ base: hexRgb('#d98c3a'), jitter: .13, insetProb: .18, rivets: false, grime: 1.2, weather: { prob: .6, colors: ['#7a4322','#5b3a20','#a4552c'] } }, 3803)],
+  ['warm-grey',    () => paintPanelSet({ base: hexRgb('#8d8577'), jitter: .1,  insetProb: .22, rivets: true, grime: .9 }, 5209)],
+  ['window-band',  () => { const s = paintWindowSet(6607); return { ...s, emissive: '#9adcff', emissiveIntensity: 1.15 }; }],
+  ['solar-cell',   () => { const s = paintSolarSet(7703);  return { ...s, emissive: '#0a2a55', emissiveIntensity: .22 }; }],
+  ['wall-finish',  () => paintWallSet(8807)],
+];
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // preview parity: composer runs this in-game
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#05070c');
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 60);
+camera.position.set(0, 2.2, 7);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// environment: mini gradient equirect (mirrors SpaceEnvironment.tsx)
+const [skyC, skyX] = makeCanvas(256, 128);
+const g = skyX.createLinearGradient(0, 0, 0, 128);
+g.addColorStop(0, '#0c1428'); g.addColorStop(.45, '#060a16'); g.addColorStop(1, '#020308');
+skyX.fillStyle = g; skyX.fillRect(0, 0, 256, 128);
+const sky = new THREE.CanvasTexture(skyC);
+sky.colorSpace = THREE.SRGBColorSpace;
+sky.mapping = THREE.EquirectangularReflectionMapping;
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromEquirectangular(sky).texture;
+scene.environmentIntensity = 0.45;
+pmrem.dispose();
+
+scene.add(new THREE.HemisphereLight('#4a6fa5', '#0b0d18', 0.35));
+const key = new THREE.DirectionalLight('#fff0d8', 2.2);
+key.position.set(4, 6, 3);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+scene.add(key);
+
+KINDS.forEach(([name, build], i) => {
+  const src = build();
+  const mat = new THREE.MeshStandardMaterial({
+    map: toTexture(src.map, true),
+    normalMap: toTexture(src.normalMap, false),
+    roughnessMap: toTexture(src.roughnessMap, false),
+    metalness: name === 'wall-finish' ? 0.25 : name === 'accent-rust' ? 0.45 : 0.6,
+    roughness: name === 'wall-finish' ? 0.8 : name === 'accent-rust' ? 0.68 : 0.55,
+    flatShading: false,
+  });
+  if (src.emissive) {
+    mat.emissiveMap = toTexture(src.emissiveMap, true);
+    mat.emissive = new THREE.Color(src.emissive);
+    mat.emissiveIntensity = src.emissiveIntensity;
+  }
+  const col = (i % 4) - 1.5;
+  const row = i < 4 ? 1.15 : -1.15;
+  const geo = i === 4 || i === 5
+    ? new THREE.BoxGeometry(1.1, 1.1, 0.12) // flats for band/solar
+    : new THREE.CylinderGeometry(0.5, 0.5, 1.0, 24);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(col * 1.7, row, 0);
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  scene.traverse((o) => { if (o.isMesh) o.rotation && (o.rotation.y += 0.002); });
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

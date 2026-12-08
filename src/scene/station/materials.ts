@@ -1,7 +1,12 @@
 import { DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { GLOW } from '../colors.ts';
 
-/** Shared low-poly materials for the station and ships (created once). */
+/**
+ * Shared low-poly materials for ships, outpost/colony rings and misc glow
+ * primitives (created once). NOTE (stage 5): the station hull itself moved to
+ * the procedural PBR library (src/scene/materials/pbrLibrary.ts); the entries
+ * below remain canonical for everything that still consumes them.
+ */
 export const MATERIALS = {
   hull: new MeshStandardMaterial({ color: '#a9b6c6', metalness: 0.55, roughness: 0.45, flatShading: true }),
   hullDouble: new MeshStandardMaterial({
