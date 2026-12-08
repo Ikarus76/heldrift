@@ -318,6 +318,73 @@ assert.notEqual(ignisPreviewAfter.error, 'systemLocked', 'dispatch allowed into 
 
 state = unlocked;
 
+// 7f. Espionage probes & intel reports (Etappe 6) ---------------------------
+// Probe orders are capped lower than warship batches (PROBE_MAX_ORDER = 20).
+assert.equal(
+  applyCommand(state, { type: 'buildShips', shipType: 'probe', count: 21 }).ok,
+  false,
+  'probe orders beyond PROBE_MAX_ORDER rejected',
+);
+state = expectOk(applyCommand(state, { type: 'buildShips', shipType: 'probe', count: 10 }));
+state = advance(state, 80);
+assert.equal(state.hangar.probe, 10, 'ten probes assembled');
+
+// Spy dispatch validation: needs a probe in the composition.
+assert.equal(
+  previewDispatch(state, {
+    targetBodyId: 'tethys',
+    mission: 'spy',
+    ships: createShipCounts({ scout: 1 }),
+  }).error,
+  'probeRequired',
+  'spy without probes rejected',
+);
+
+// Predicted intel score is exposed by the preview and equals the run scorer.
+const tethysSpyShips = createShipCounts({ probe: 3 });
+const tethysSpyPreview = previewDispatch(state, { targetBodyId: 'tethys', mission: 'spy', ships: tethysSpyShips });
+assert.ok(tethysSpyPreview.error === null, 'spy dispatch into guarded tethys is valid');
+assert.ok(typeof tethysSpyPreview.intelScore === 'number', 'spy preview exposes intelScore');
+
+state = expectOk(
+  applyCommand(state, {
+    type: 'dispatchFleet',
+    order: { targetBodyId: 'tethys', mission: 'spy', ships: tethysSpyShips },
+  }),
+);
+state = advance(state, 150);
+assert.equal(state.fleets.length, 0, 'spy fleet completed its round trip intact');
+assert.equal(state.hangar.probe, 10, 'probes are reusable — no loss mechanic fired');
+const spyReport = state.reports.find((r) => r.mission === 'spy' && r.bodyId === 'tethys');
+assert.ok(spyReport, 'spy report created with correct scoring band after return');
+assert.equal(spyReport!.powerScore, tethysSpyPreview.intelScore, 'report score == promised preview score');
+assert.ok(spyReport!.powerScore >= 0 && spyReport!.powerScore <= 33, 'weak probe swarm lands in the contact band');
+assert.ok(spyReport!.payload.mission === 'spy' && spyReport!.payload.grade === 'contact');
+assert.ok(spyReport!.payload.facts.length >= 3, 'contact report discloses the orbit-level facts');
+assert.ok(state.events.some((e) => e.type === 'fleetSpyReport' && e.bodyId === 'tethys'));
+
+// Surveys keep their FULL resource yield and additionally file a scan snippet.
+const surveyShips = createShipCounts({ scout: 1 });
+state = expectOk(
+  applyCommand(state, {
+    type: 'dispatchFleet',
+    order: { targetBodyId: 'kessler', mission: 'survey', ships: surveyShips },
+  }),
+);
+state = advance(state, 150);
+assert.equal(state.fleets.length, 0, 'survey fleet returned');
+const scanReport = state.reports.find((r) => r.mission === 'survey' && r.bodyId === 'kessler');
+assert.ok(scanReport, 'survey filed a minimal scan report');
+assert.ok(scanReport!.payload.facts.length > 0, 'survey scan creates dossier entries > 0');
+assert.equal(scanReport!.powerScore, Math.round((100 * 1) / 6), 'scan score follows the MAX_SURVEY_POWER curve');
+
+// Pre-Etape-6 v4 saves (no `reports` field) migrate to an empty dossier.
+const legacyV4 = { ...JSON.parse(JSON.stringify(migrated)), reports: undefined };
+const migratedLegacyV4 = migrateSave(legacyV4);
+assert.ok(migratedLegacyV4 !== null, 'pre-reports v4 save still loads');
+assert.deepEqual(migratedLegacyV4.reports, [], 'intel dossier defaults to [] (SAVE_VERSION stays 4)');
+assert.deepEqual(migrated.reports, [], 'v2 migration yields an empty intel dossier');
+
 // 8. Determinism WITH active colony & automated convoy route --------------
 const detStart = state;
 const detWithRoute = expectOk(

@@ -160,7 +160,7 @@ export interface ResearchJob {
 /* Ships & fleets                                                      */
 /* ------------------------------------------------------------------ */
 
-export const SHIP_TYPES = ['scout', 'freighter', 'corvette', 'frigate', 'colonyShip'] as const;
+export const SHIP_TYPES = ['scout', 'freighter', 'corvette', 'frigate', 'colonyShip', 'probe'] as const;
 export type ShipType = (typeof SHIP_TYPES)[number];
 export type ShipCounts = Record<ShipType, number>;
 
@@ -174,6 +174,12 @@ export interface ShipDefinition {
   fuelPerDistance: number;
   cargoCapacity: number;
   surveyPower: number;
+  /**
+   * Surveillance-field strength contributed per unit on spy missions (Etappe 6).
+   * Feeds the intercept scorer (`scoreSpyRun` in fleets.ts); zero for ships
+   * without sensor packages.
+   */
+  intelPower: number;
   attack: number;
   shield: number;
   hull: number;
@@ -190,10 +196,10 @@ export interface ShipJob {
   currentStart: SimSeconds | null;
 }
 
-export const MISSION_TYPES = ['survey', 'harvest', 'attack', 'colonize', 'transport'] as const;
+export const MISSION_TYPES = ['survey', 'harvest', 'attack', 'colonize', 'transport', 'spy'] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
 /** Missions manually selectable in the Dispatch Fleet menu. */
-export const DISPATCHABLE_MISSIONS = ['survey', 'harvest', 'attack', 'colonize'] as const;
+export const DISPATCHABLE_MISSIONS = ['survey', 'harvest', 'attack', 'colonize', 'spy'] as const;
 export type DispatchableMission = (typeof DISPATCHABLE_MISSIONS)[number];
 export type FleetPhase = 'outbound' | 'returning';
 
@@ -326,6 +332,56 @@ export interface BattleReport {
 }
 
 /* ------------------------------------------------------------------ */
+/* Intel reports (Etappe 6: espionage & survey scans)                   */
+/* ------------------------------------------------------------------ */
+
+/** Mission kinds that file intel reports into `GameState.reports`. */
+export type IntelMission = 'spy' | 'survey';
+
+/** How trustworthy a single reported fact is — driven by the report's score. */
+export type IntelCertainty = 'low' | 'medium' | 'high';
+
+/** Graded accuracy of a spy run: deeper grades unlock richer fact payloads. */
+export type SpyGrade = 'contact' | 'defenses' | 'resources';
+
+/**
+ * One disclosed datum inside an intel report. `kind` selects the UI label
+ * (`intel.fact.*`), `value` is the display-ready magnitude, `certainty` scales
+ * the report-row reliability bar with the mission's powerScore.
+ */
+export interface IntelFact {
+  kind: string;
+  value: string;
+  certainty: IntelCertainty;
+}
+
+export interface SpyReportPayload {
+  mission: 'spy';
+  grade: SpyGrade;
+  facts: IntelFact[];
+}
+
+export interface SurveyScanPayload {
+  mission: 'survey';
+  /** Rough resource-vector read of the scanned body, banded by scan power. */
+  facts: IntelFact[];
+}
+
+export type IntelReportPayload = SpyReportPayload | SurveyScanPayload;
+
+/** A filed intel dossier entry (capped ring buffer, newest first). */
+export interface IntelReport {
+  id: string;
+  mission: IntelMission;
+  bodyId: BodyId;
+  /** Sim time at which the fleet arrived and compiled the report. */
+  createdAt: SimSeconds;
+  /** 0–100 quality score; drives fact disclosure and the UI certainty bars. */
+  powerScore: number;
+  payload: IntelReportPayload;
+}
+
+/* ------------------------------------------------------------------ */
 /* Events & game state                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -343,6 +399,7 @@ export type GameEvent = { id: string; simTime: SimSeconds } & (
   | { type: 'raidIncoming'; originBodyId: BodyId; arrivalTime: SimSeconds }
   | { type: 'battleResolved'; reportId: string; bodyId: BodyId; kind: BattleKind; outcome: BattleOutcome }
   | { type: 'outpostRegrouped'; bodyId: BodyId }
+  | { type: 'fleetSpyReport'; bodyId: BodyId; grade: SpyGrade; powerScore: number }
 );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -404,6 +461,12 @@ export interface GameState {
   hostileFleets: HostileFleet[];
   nextRaidAt: SimSeconds;
   battleReports: BattleReport[];
+  /**
+   * Intel dossier (Etappe 6): graded spy debriefings + survey scan snippets.
+   * Newest-first ring buffer capped at MAX_INTEL_REPORTS. Purely additive vs
+   * earlier v4 saves — migrateSave defaults the field to [] (no version bump).
+   */
+  reports: IntelReport[];
   events: GameEvent[];
   nextId: number;
 }
@@ -445,6 +508,7 @@ export type CommandError =
   | 'alreadyColonized'
   | 'outpostBlockingColonization'
   | 'colonyShipRequired'
+  | 'probeRequired'
   | 'colonyNotFound'
   | 'colonyUpgradeBusy'
   | 'maxColonyLevelReached'

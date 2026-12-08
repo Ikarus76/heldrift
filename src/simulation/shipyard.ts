@@ -1,4 +1,4 @@
-import { MAX_SHIPS_PER_ORDER, MAX_SHIPYARD_QUEUE } from './constants.ts';
+import { MAX_SHIPS_PER_ORDER, MAX_SHIPYARD_QUEUE, PROBE_MAX_ORDER } from './constants.ts';
 import { SHIPS } from './data/ships.ts';
 import { hasShipyard } from './economy.ts';
 import { pushEvent } from './events.ts';
@@ -14,8 +14,13 @@ export function isShipUnlocked(state: GameState, type: ShipType): boolean {
   return !req || state.research[req.techId] >= req.level;
 }
 
+/** Largest single shipyard order per type (probes are capped lower). */
+export function getMaxShipsPerOrder(type: ShipType): number {
+  return type === 'probe' ? PROBE_MAX_ORDER : MAX_SHIPS_PER_ORDER;
+}
+
 export function getShipOrderBlocker(state: GameState, type: ShipType, count: number): CommandError | null {
-  if (!Number.isInteger(count) || count < 1 || count > MAX_SHIPS_PER_ORDER) return 'invalidCount';
+  if (!Number.isInteger(count) || count < 1 || count > getMaxShipsPerOrder(type)) return 'invalidCount';
   if (!hasShipyard(state)) return 'shipyardRequired';
   if (!isShipUnlocked(state, type)) return 'techPrerequisiteMissing';
   if (state.shipyardQueue.length >= MAX_SHIPYARD_QUEUE) return 'queueFull';

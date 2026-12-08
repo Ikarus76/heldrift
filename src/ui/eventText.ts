@@ -53,6 +53,14 @@ export function formatEvent(event: GameEvent): string {
       });
     case 'outpostRegrouped':
       return t('event.outpostRegrouped', { body: bodyName(event.bodyId) });
+    case 'fleetSpyReport': {
+      // Informative, non-spoiler snippet: the full facts live in the INTEL panel.
+      return t('event.fleetSpyReport', {
+        body: bodyName(event.bodyId),
+        grade: t(`intel.grade.${event.grade}` as const),
+        score: event.powerScore,
+      });
+    }
     case 'systemUnlocked':
       return t('event.systemUnlocked', { system: systemName(event.systemId) });
   }
@@ -60,6 +68,7 @@ export function formatEvent(event: GameEvent): string {
 
 export function eventTone(event: GameEvent): 'info' | 'success' | 'error' {
   if (event.type === 'raidIncoming') return 'error';
+  if (event.type === 'fleetSpyReport') return 'info';
   if (event.type === 'battleResolved') {
     return event.outcome === 'victory' ? 'success' : event.outcome === 'defeat' ? 'error' : 'info';
   }

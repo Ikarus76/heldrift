@@ -275,7 +275,7 @@ function launchConvoyIfReady(state: GameState, route: TradeRoute, minCargoRequir
 
   const convoy: Fleet = {
     id: `flt-${state.nextId}`,
-    ships: { scout: 0, freighter: route.freighters, corvette: 0, frigate: 0, colonyShip: 0 },
+    ships: { scout: 0, freighter: route.freighters, corvette: 0, frigate: 0, colonyShip: 0, probe: 0 },
     mission: 'transport',
     targetBodyId: route.colonyBodyId,
     homeBodyId: state.homeBodyId,

@@ -7,8 +7,12 @@ export const STATION_SLOT_COUNT = 12;
 export const MAX_CONSTRUCTION_QUEUE = 3;
 export const MAX_SHIPYARD_QUEUE = 5;
 export const MAX_SHIPS_PER_ORDER = 50;
+/** Espionage drones are small-batch hardware: tighter per-order cap. */
+export const PROBE_MAX_ORDER = 20;
 export const MAX_EVENT_LOG = 40;
 export const MAX_BATTLE_REPORTS = 20;
+/** Ring-buffer size of the intel dossier (`GameState.reports`). */
+export const MAX_INTEL_REPORTS = 24;
 
 /** Base concurrent player fleets; increased by Astrocartography. */
 export const BASE_MAX_FLEETS = 2;
@@ -64,6 +68,25 @@ export const INTERSTELLAR_JUMP_FUEL = 750;
 
 /** Yield multiplier on Harvest missions while a hostile outpost is active at the target. */
 export const BLOCKADE_HARVEST_FACTOR = 0.65;
+
+/*
+ * Espionage scoring (Etappe 6). See scoreSpyRun in fleets.ts for the formula:
+ *   score = 100·r/(1+r) with r = (intelPower+1)/(defenseRating+1).
+ * Grades cut the 0–100 range into contact (<=33) / defenses (34–66) /
+ * resources (>=67) disclosure tiers.
+ */
+/** Fallback defensive rating for sites without an active garrison. */
+export const SPY_BASE_DEFENSE_RATING = 30;
+/** Defensive rating attributed to a colonized hub per colony level. */
+export const SPY_COLONY_DEFENSE_PER_LEVEL = 25;
+
+/**
+ * Age (sim seconds) after which an intel report is flagged stale in the INTEL
+ * panel ("dataset may be outdated") — outposts regroup, convoys shuttle and
+ * stockpiles drift, so deep-spy snapshots decay. Purely advisory: stale reports
+ * are marked, never deleted or re-scored.
+ */
+export const REPORT_STALE_SECS = 600;
 
 /** Combat & hostile activity parameters. */
 export const MAX_COMBAT_ROUNDS = 6;

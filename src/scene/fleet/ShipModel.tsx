@@ -123,5 +123,26 @@ export function ShipModel({ type, engineMaterial }: { type: ShipType; engineMate
           ))}
         </group>
       );
+    case 'probe':
+      return (
+        <group>
+          {/* Slender telemetry bus with a forward sensor dish */}
+          <mesh material={M.hull}>
+            <cylinderGeometry args={[0.05, 0.07, 0.42, 6]} />
+          </mesh>
+          <mesh position={[0, 0, 0.26]} material={M.glowCyan}>
+            <coneGeometry args={[0.09, 0.16, 8]} />
+          </mesh>
+          <mesh position={[0, 0.14, -0.06]} rotation={[0.6, 0, 0]} material={M.solarPanel}>
+            <circleGeometry args={[0.11, 3]} />
+          </mesh>
+          <mesh position={[0, -0.14, -0.06]} rotation={[-0.6, 0, 0]} material={M.solarPanel}>
+            <circleGeometry args={[0.11, 3]} />
+          </mesh>
+          <mesh position={[0, 0, -0.26]} material={engineMaterial}>
+            <octahedronGeometry args={[0.05, 0]} />
+          </mesh>
+        </group>
+      );
   }
 }

@@ -49,7 +49,7 @@ const TARGET_PRIORITY: readonly ShipType[] = ['scout', 'corvette', 'frigate', 'f
 const STATION_TURRET_FIREPOWER_RATIO = 0.08;
 
 export function emptyShips(): ShipCounts {
-  return { scout: 0, freighter: 0, corvette: 0, frigate: 0, colonyShip: 0 };
+  return { scout: 0, freighter: 0, corvette: 0, frigate: 0, colonyShip: 0, probe: 0 };
 }
 
 export function countAllShips(ships: ShipCounts): number {
@@ -285,12 +285,12 @@ export function rebuildOutpost(state: GameState, bodyId: BodyId): GameState {
 
 function buildRaiderSquadron(simTime: SimSeconds, outpostLevel: number): ShipCounts {
   if (simTime < 650 || outpostLevel <= 1) {
-    return { scout: 3, freighter: 0, corvette: 1, frigate: 0, colonyShip: 0 };
+    return { scout: 3, freighter: 0, corvette: 1, frigate: 0, colonyShip: 0, probe: 0 };
   }
   if (simTime < 1400 || outpostLevel === 2) {
-    return { scout: 4, freighter: 0, corvette: 2, frigate: 0, colonyShip: 0 };
+    return { scout: 4, freighter: 0, corvette: 2, frigate: 0, colonyShip: 0, probe: 0 };
   }
-  return { scout: 4, freighter: 0, corvette: 3, frigate: 1, colonyShip: 0 };
+  return { scout: 4, freighter: 0, corvette: 3, frigate: 1, colonyShip: 0, probe: 0 };
 }
 
 function getHostileSquadronSpeed(ships: ShipCounts): number {

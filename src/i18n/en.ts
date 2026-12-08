@@ -255,6 +255,9 @@ export const en = {
   'ship.frigate.description': 'Heavy capital warship with twin plasma broadsides and armoured shields.',
   'ship.colonyShip.name': 'Colony Ark',
   'ship.colonyShip.description': 'Orbital ark vessel that disassembles on arrival to found a planetary colony.',
+  'ship.probe.name': 'Probe',
+  'ship.probe.description':
+    'Cheap espionage drone with a powerful surveillance array. Flies home intact after a spy run.',
 
   'stat.speed': 'Speed',
   'stat.cargo': 'Cargo',
@@ -301,6 +304,8 @@ export const en = {
   'mission.colonize.description': 'Deploy a Colony Ark on a pacified world to establish a permanent hub.',
   'mission.transport.name': 'Convoy',
   'mission.transport.description': 'Automated orbital freighter supply run.',
+  'mission.spy.name': 'Spy',
+  'mission.spy.description': 'Probe hostile or foreign holdings to file a graded intel dossier.',
 
   'raid.label': 'RAIDERS',
   'raid.banner': 'Hostile raid inbound from {body} · {ships} · ETA {time}',
@@ -339,6 +344,7 @@ export const en = {
   'event.raidIncoming': 'Alert: Hostile raid launched from {body}!',
   'event.battleResolved': '{kind} at {body}: {outcome}',
   'event.outpostRegrouped': 'Hostile outpost re-established at {body}',
+  'event.fleetSpyReport': 'Spy debrief from {body}: {grade} · intel score {score}%',
   'event.systemUnlocked': 'Hyperlane charted: the {system} system is now reachable!',
   'log.title': 'Event Log',
   'log.empty': 'No events yet.',
@@ -362,6 +368,7 @@ export const en = {
   'error.alreadyColonized': 'This world already hosts an active colony',
   'error.outpostBlockingColonization': 'Clear the hostile outpost with a Strike mission before colonizing',
   'error.colonyShipRequired': 'Include at least 1× Colony Ark in the fleet',
+  'error.probeRequired': 'Spy missions require at least 1× Probe in the fleet',
   'error.colonyNotFound': 'No colony exists at this world',
   'error.colonyUpgradeBusy': 'Colony upgrade already in progress',
   'error.maxColonyLevelReached': 'Maximum colony tier reached',
@@ -377,6 +384,10 @@ export const en = {
   'units.distance': '{value} u',
   'units.speed': '{value} u/s',
   'units.degrees': '{value}°',
+
+  'intel.grade.contact': 'Contact only',
+  'intel.grade.defenses': 'Defenses surveyed',
+  'intel.grade.resources': 'Deep scan',
 } as const;
 
 export type TranslationKey = keyof typeof en;

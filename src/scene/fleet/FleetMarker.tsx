@@ -25,7 +25,7 @@ const FORMATION: [number, number, number][] = [
   [-1.2, 0, -1.2],
   [1.2, 0, -1.2],
 ];
-const DISPLAY_ORDER: ShipType[] = ['colonyShip', 'frigate', 'corvette', 'freighter', 'scout'];
+const DISPLAY_ORDER: ShipType[] = ['colonyShip', 'frigate', 'corvette', 'freighter', 'scout', 'probe'];
 
 function formationShips(fleet: Fleet): ShipType[] {
   const result: ShipType[] = [];

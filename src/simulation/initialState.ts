@@ -45,6 +45,7 @@ export function createInitialState(now: Timestamp): GameState {
     hostileFleets: [],
     nextRaidAt: INITIAL_RAID_DELAY,
     battleReports: [],
+    reports: [],
     events: [],
     nextId: 2,
   };
@@ -126,11 +127,13 @@ function upgradeSideSummary(side: CombatSideSummary): CombatSideSummary {
 export function migrateSave(value: unknown): GameState | null {
   if (isValidSave(value)) {
     // Pass-through, except the purely-additive optional sandbox block (absent =
-    // OFF; malformed = stripped). No version bump: sandbox.* fields never need
-    // migration wiring.
+    // OFF; malformed = stripped) and the intel dossier (Etappe 6): saves from
+    // before the field existed default to an empty report list. No version
+    // bump — `reports` is purely additive and validated defensively.
     const saved = value as GameState;
-    if (saved.sandbox === undefined) return saved;
-    return { ...saved, sandbox: normalizeSandbox(saved.sandbox) };
+    const reports = Array.isArray(saved.reports) ? saved.reports : [];
+    if (saved.sandbox === undefined && reports === saved.reports) return saved;
+    return { ...saved, reports, sandbox: normalizeSandbox(saved.sandbox) };
   }
   if (!isRecord(value)) return null;
 
@@ -227,6 +230,7 @@ export function migrateSave(value: unknown): GameState | null {
     hostileFleets: upgradedHostiles,
     nextRaidAt: typeof value.nextRaidAt === 'number' ? value.nextRaidAt : value.simTime + INITIAL_RAID_DELAY,
     battleReports: upgradedReports,
+    reports: [],
     events: value.events as GameState['events'],
     nextId: value.nextId,
   };
