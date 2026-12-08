@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   BODIES,
   BODY_IDS,
+  REPORT_STALE_SECS,
   RESOURCE_TYPES,
   SHIPS,
   advance,
@@ -25,6 +26,7 @@ import {
   getSystemForBody,
   getDistanceToSun,
   isOutpostActive,
+  isReportStale,
   listUnlockedSystems,
   migrateSave,
   previewDispatch,
@@ -384,6 +386,23 @@ const migratedLegacyV4 = migrateSave(legacyV4);
 assert.ok(migratedLegacyV4 !== null, 'pre-reports v4 save still loads');
 assert.deepEqual(migratedLegacyV4.reports, [], 'intel dossier defaults to [] (SAVE_VERSION stays 4)');
 assert.deepEqual(migrated.reports, [], 'v2 migration yields an empty intel dossier');
+
+// 7g. Report aging: the stale flag flips at REPORT_STALE_SECS (Etappe 6C) ----
+assert.ok(!isReportStale(scanReport!, state.simTime), 'fresh scan report is not stale');
+// Rewind the dossier clock so the threshold is crossed by REAL sim time, not
+// hand-editing: age the entry to (threshold - 30s), then advance past it.
+const aged: GameState = {
+  ...state,
+  reports: state.reports.map((r) => ({ ...r, createdAt: state.simTime - (REPORT_STALE_SECS - 30) })),
+};
+assert.ok(!isReportStale(aged.reports[0], aged.simTime), 'below-threshold age stays fresh');
+const agedPast = advance(aged, 60);
+assert.ok(agedPast.simTime === aged.simTime + 60);
+assert.ok(
+  agedPast.reports.every((r) => isReportStale(r, agedPast.simTime)),
+  'stale flag flips after advancing past REPORT_STALE_SECS',
+);
+assert.ok(agedPast.reports.length === aged.reports.length, 'stale reports are marked, never purged');
 
 // 8. Determinism WITH active colony & automated convoy route --------------
 const detStart = state;

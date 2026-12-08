@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isReportStale } from '../../simulation/index.ts';
 import type { IntelCertainty, IntelFact, IntelReport, SpyGrade } from '../../simulation/index.ts';
 import type { TranslationKey } from '../../i18n/index.ts';
 import { t } from '../../i18n/index.ts';
@@ -70,16 +71,20 @@ function ReportRow({ report, simTime }: { report: IntelReport; simTime: number }
   const [expanded, setExpanded] = useState(false);
   const icon = report.mission === 'spy' ? '🔎' : '📡';
   const tag = report.mission === 'spy' ? t('intel.spyTag') : t('intel.scanTag');
+  // Balance hook (Etappe 6C): past REPORT_STALE_SECS the snapshot decays —
+  // outposts regroup and depots drift. Advisory marker only.
+  const stale = isReportStale(report, simTime);
 
   return (
-    <li className="rounded-md border border-white/5 bg-white/[0.02] px-2.5 py-2 text-xs">
+    <li className={`rounded-md border bg-white/[0.02] px-2.5 py-2 text-xs ${stale ? 'border-accent-amber/25' : 'border-white/5'}`}>
       <button type="button" className="block w-full text-left" onClick={() => setExpanded((prev) => !prev)}>
         <div className="flex items-center justify-between gap-2">
           <span className="truncate">
             <span aria-hidden>{icon}</span>{' '}
-            <span className="text-slate-300">
+            <span className={stale ? 'text-slate-400' : 'text-slate-300'}>
               {tag} · {bodyName(report.bodyId)}
             </span>
+            {stale && <span className="ml-1.5 text-accent-amber/80" title={t('intel.stale')}>◌</span>}
           </span>
           <span className={`shrink-0 font-mono ${gradeColor(report)}`}>
             {t('intel.score', { score: report.powerScore })}
@@ -87,7 +92,10 @@ function ReportRow({ report, simTime }: { report: IntelReport; simTime: number }
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[10px] text-slate-500">
           <span>{gradeLabel(report)}</span>
-          <span>{t('intel.age', { time: formatDuration(simTime - report.createdAt) })}</span>
+          <span>
+            {t('intel.age', { time: formatDuration(simTime - report.createdAt) })}
+            {stale ? ` · ${t('intel.stale')}` : ''}
+          </span>
         </div>
       </button>
       {expanded && (

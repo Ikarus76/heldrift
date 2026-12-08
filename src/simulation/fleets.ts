@@ -6,6 +6,7 @@ import {
   MAX_SURVEY_POWER,
   MIN_TRAVEL_TIME,
   OUTPOST_REBUILD_DELAY,
+  REPORT_STALE_SECS,
   ROUND_TRIP_FUEL_FACTOR,
   SPY_BASE_DEFENSE_RATING,
   SPY_COLONY_DEFENSE_PER_LEVEL,
@@ -382,6 +383,17 @@ export function pushIntelReport(state: GameState, report: IntelReport): GameStat
     nextId: state.nextId + 1,
     reports: [report, ...state.reports].slice(0, MAX_INTEL_REPORTS),
   };
+}
+
+/**
+ * Balance hook (Etappe 6C): intel decays. Once a report ages beyond
+ * REPORT_STALE_SECS (outposts regroup, convoys shuttle, stockpiles drift) the
+ * UI flags it "may be outdated". Advisory only — stale entries are marked,
+ * never deleted or re-scored, and future async refetch hooks can key off this
+ * predicate instead of duplicating the threshold.
+ */
+export function isReportStale(report: IntelReport, simTime: SimSeconds): boolean {
+  return simTime - report.createdAt > REPORT_STALE_SECS;
 }
 
 /**
