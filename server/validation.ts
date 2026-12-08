@@ -3,6 +3,7 @@ import {
   COLONY_SPECIALIZATIONS,
   DISPATCHABLE_MISSIONS,
   MODULE_TYPES,
+  SANDBOX_BOOST_STEPS,
   SHIP_TYPES,
   STAR_SYSTEMS,
   TECH_IDS,
@@ -31,6 +32,13 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 export function parseTimeScale(value: unknown): number | undefined {
   return typeof value === 'number' && VALID_SCALES.has(value) ? value : undefined;
+}
+
+const VALID_SANDBOX_MULTIPLIERS = new Set<number>(SANDBOX_BOOST_STEPS);
+
+/** Untrusted sandbox-boost step from the request body (absent/invalid = adopt nothing). */
+export function parseSandboxMultiplier(value: unknown): number | undefined {
+  return typeof value === 'number' && VALID_SANDBOX_MULTIPLIERS.has(value) ? value : undefined;
 }
 
 function parseShipCounts(value: unknown): ShipCounts | null {

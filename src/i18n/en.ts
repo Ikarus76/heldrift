@@ -18,6 +18,7 @@ export const en = {
   'time.clock': 'T+ {time}',
   'time.pause': 'Pause simulation',
   'time.speed': 'Simulation speed {value}×',
+  'time.sandboxTooltip': '🧪 Sandbox boost – dev balancing helper, click to cycle 1× → 3× → 10× (resets by clicking). Persists per save.',
   'save.idle': 'Not saved yet',
   'save.saving': 'Syncing…',
   'save.remote': 'Authoritative server synced',

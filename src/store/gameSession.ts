@@ -56,7 +56,7 @@ export async function persistNow(keepalive = false): Promise<void> {
   const { game, timeScale } = useGameStore.getState();
   store.setSaveStatus('saving');
   const localOk = saveLocal(game);
-  const remoteState = await syncRemoteSession(timeScale, keepalive);
+  const remoteState = await syncRemoteSession(timeScale, keepalive, game.sandbox?.multiplier ?? 1);
   if (remoteState) {
     store.reconcileServerState(remoteState);
   } else {

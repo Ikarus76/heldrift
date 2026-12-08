@@ -10,7 +10,7 @@ import {
   type GameState,
 } from '../src/simulation/index.ts';
 import { openDatabase } from './db.ts';
-import { parseGameCommand, parseTimeScale } from './validation.ts';
+import { parseGameCommand, parseSandboxMultiplier, parseTimeScale } from './validation.ts';
 
 // 8787 avoids the Hyper-V reserved port ranges on Windows (e.g. 2973-3072).
 const PORT = Number(process.env.HELIOS_API_PORT ?? 8787);
@@ -27,6 +27,18 @@ await app.register(cors, { origin: true });
 
 interface PlayerParams {
   playerId: string;
+}
+
+/**
+ * Adopts a validated client-side sandbox multiplier into the authoritative
+ * GameState. 1x removes the optional block entirely (OFF); absent/invalid
+ * payload leaves the stored state untouched. Without this, `reconcileServerState`
+ * would overwrite the client's sandbox toggle with the stale server value on
+ * every command/sync round-trip.
+ */
+function withAdoptedSandbox(state: GameState, multiplier: number | undefined): GameState {
+  if (!state || multiplier === undefined) return state;
+  return multiplier === 1 ? { ...state, sandbox: undefined } : { ...state, sandbox: { multiplier } };
 }
 
 function loadStoredState(playerId: string): GameState | null {
@@ -89,7 +101,7 @@ app.get<{ Params: PlayerParams }>('/api/game/:playerId', async (request, reply) 
   return { playerId, state, offlineSeconds, isNew: false };
 });
 
-app.post<{ Params: PlayerParams; Body: { command?: unknown; timeScale?: unknown } }>(
+app.post<{ Params: PlayerParams; Body: { command?: unknown; timeScale?: unknown; sandboxMultiplier?: unknown } }>(
   '/api/game/:playerId/command',
   async (request, reply) => {
     const { playerId } = request.params;
@@ -100,7 +112,12 @@ app.post<{ Params: PlayerParams; Body: { command?: unknown; timeScale?: unknown 
 
     const now = Date.now();
     const stored = loadStoredState(playerId) ?? createInitialState(now);
-    const { state: current } = advanceAuthoritativeState(playerId, stored, now);
+    const sandboxMultiplier = parseSandboxMultiplier(request.body?.sandboxMultiplier);
+    const { state: current } = advanceAuthoritativeState(
+      playerId,
+      withAdoptedSandbox(stored, sandboxMultiplier),
+      now,
+    );
 
     const nextScale = parseTimeScale(request.body?.timeScale);
     if (nextScale !== undefined) playerTimeScales.set(playerId, nextScale);
@@ -117,7 +134,7 @@ app.post<{ Params: PlayerParams; Body: { command?: unknown; timeScale?: unknown 
   },
 );
 
-app.post<{ Params: PlayerParams; Body: { timeScale?: unknown } }>(
+app.post<{ Params: PlayerParams; Body: { timeScale?: unknown; sandboxMultiplier?: unknown } }>(
   '/api/game/:playerId/sync',
   async (request, reply) => {
     const { playerId } = request.params;
@@ -125,7 +142,12 @@ app.post<{ Params: PlayerParams; Body: { timeScale?: unknown } }>(
 
     const now = Date.now();
     const stored = loadStoredState(playerId) ?? createInitialState(now);
-    const { state } = advanceAuthoritativeState(playerId, stored, now);
+    const sandboxMultiplier = parseSandboxMultiplier(request.body?.sandboxMultiplier);
+    const { state } = advanceAuthoritativeState(
+      playerId,
+      withAdoptedSandbox(stored, sandboxMultiplier),
+      now,
+    );
 
     const nextScale = parseTimeScale(request.body?.timeScale);
     if (nextScale !== undefined) playerTimeScales.set(playerId, nextScale);

@@ -3,6 +3,7 @@ import {
   advance,
   applyCommand,
   createInitialState,
+  SANDBOX_BOOST_STEPS,
   type BodyId,
   type ColonySpecialization,
   type CommandError,
@@ -15,6 +16,9 @@ import {
   type TechId,
 } from '../simulation/index.ts';
 import { saveLocal, sendRemoteCommand, syncRemoteSession } from './persistence.ts';
+
+/** Re-exported for UI consumers (single source of truth lives in simulation/constants). */
+export { SANDBOX_BOOST_STEPS };
 
 export type SaveStatus = 'idle' | 'saving' | 'remote' | 'local' | 'error';
 export const TIME_SCALES = [0, 1, 5, 20] as const;
@@ -45,6 +49,12 @@ interface GameStore {
   configureTradeRoute: (colonyBodyId: BodyId, freighters: number, enabled: boolean) => CommandError | null;
   dispatchTradeRouteNow: (colonyBodyId: BodyId) => CommandError | null;
   removeTradeRoute: (colonyBodyId: BodyId) => CommandError | null;
+  /**
+   * Sandbox boost (developer/balancing mode): sets `game.sandbox.multiplier`.
+   * `1` removes the optional block entirely (OFF — absent reads as default).
+   * Values outside SANDBOX_BOOST_STEPS are ignored (size guard).
+   */
+  setSandboxMultiplier: (multiplier: number) => void;
   setTimeScale: (scale: TimeScale) => void;
   setSaveStatus: (status: SaveStatus) => void;
   resetGame: () => void;
@@ -67,7 +77,8 @@ export const useGameStore = create<GameStore>()((set, get) => {
 
     inFlightCommands += 1;
     const scale = get().timeScale;
-    void sendRemoteCommand(command, scale).then((remote) => {
+    const sandboxMultiplier = get().game.sandbox?.multiplier ?? 1;
+    void sendRemoteCommand(command, scale, sandboxMultiplier).then((remote) => {
       inFlightCommands = Math.max(0, inFlightCommands - 1);
       if (!remote.reachable) {
         set({ saveStatus: 'local' });
@@ -127,10 +138,25 @@ export const useGameStore = create<GameStore>()((set, get) => {
     dispatchTradeRouteNow: (colonyBodyId) => executeCommand({ type: 'dispatchTradeRouteNow', colonyBodyId }),
     removeTradeRoute: (colonyBodyId) => executeCommand({ type: 'removeTradeRoute', colonyBodyId }),
 
+    setSandboxMultiplier: (multiplier) => {
+      if (!(SANDBOX_BOOST_STEPS as readonly number[]).includes(multiplier)) return;
+      get().tick();
+      // 1x = OFF: drop the optional block entirely so absent stays the canonical
+      // "sandbox default" (same behavior as legacy saves without the field).
+      const sandbox = multiplier === 1 ? undefined : { multiplier };
+      const game: GameState = { ...get().game, sandbox, lastUpdatedAt: Date.now() };
+      set({ game, lastTickWall: performance.now(), saveStatus: 'saving' });
+      saveLocal(game);
+      // No immediate remote push needed: the next command/sync carries
+      // `sandboxMultiplier` (alongside timeScale), the server adopts it into its
+      // authoritative state and reconcile returns it inside GameState.
+    },
+
     setTimeScale: (scale) => {
       get().tick();
       set({ timeScale: scale });
-      void syncRemoteSession(scale).then((serverState) => {
+      const sandboxMultiplier = get().game.sandbox?.multiplier ?? 1;
+      void syncRemoteSession(scale, false, sandboxMultiplier).then((serverState) => {
         if (serverState) get().reconcileServerState(serverState);
       });
     },

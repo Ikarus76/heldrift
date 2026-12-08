@@ -108,17 +108,22 @@ export type RemoteCommandOutcome =
   | { reachable: true; ok: false; error: CommandError; state?: GameState }
   | { reachable: false };
 
-/** Executes a game command on the authoritative server. */
+/**
+ * Executes a game command on the authoritative server. `sandboxMultiplier`
+ * accompanies the command (like timeScale) so the server adopts the sandbox
+ * boost into its authoritative GameState instead of overwriting it on reconcile.
+ */
 export async function sendRemoteCommand(
   command: GameCommand,
   timeScale: number,
+  sandboxMultiplier: number = 1,
 ): Promise<RemoteCommandOutcome> {
   if (Date.now() < remoteRetryAt) return { reachable: false };
   try {
     const response = await request(`${GAME_API_BASE}/${getPlayerId()}/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ command, timeScale }),
+      body: JSON.stringify({ command, timeScale, sandboxMultiplier }),
     });
     if (response.ok) {
       const data = (await response.json()) as { state?: unknown };
@@ -142,14 +147,18 @@ export async function sendRemoteCommand(
   }
 }
 
-/** Advances & syncs authoritative server state (and updates server-side timeScale). */
-export async function syncRemoteSession(timeScale: number, keepalive = false): Promise<GameState | null> {
+/** Advances & syncs authoritative server state (and updates server-side timeScale & sandbox multiplier). */
+export async function syncRemoteSession(
+  timeScale: number,
+  keepalive = false,
+  sandboxMultiplier: number = 1,
+): Promise<GameState | null> {
   if (Date.now() < remoteRetryAt) return null;
   try {
     const response = await request(`${GAME_API_BASE}/${getPlayerId()}/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ timeScale }),
+      body: JSON.stringify({ timeScale, sandboxMultiplier }),
       keepalive,
     });
     if (!response.ok) {
