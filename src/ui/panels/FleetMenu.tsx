@@ -50,8 +50,11 @@ export function FleetMenu() {
       if (preferredMission === 'colonize' && game.hangar.colonyShip > 0) {
         setSelection((prev) => ({ ...prev, colonyShip: Math.max(1, prev.colonyShip) }));
       }
+      if (preferredMission === 'spy' && game.hangar.probe > 0) {
+        setSelection((prev) => ({ ...prev, probe: Math.max(1, prev.probe) }));
+      }
     }
-  }, [preferredMission, game.hangar.colonyShip]);
+  }, [preferredMission, game.hangar.colonyShip, game.hangar.probe]);
 
   const targets = BODY_IDS.filter((id) => id !== game.homeBodyId);
   const target: BodyId = fleetTarget && fleetTarget !== game.homeBodyId ? fleetTarget : targets[0];
@@ -68,6 +71,9 @@ export function FleetMenu() {
     setMission(next);
     if (next === 'colonize' && game.hangar.colonyShip > 0 && selection.colonyShip === 0) {
       setSelection((prev) => ({ ...prev, colonyShip: 1 }));
+    }
+    if (next === 'spy' && game.hangar.probe > 0 && selection.probe === 0) {
+      setSelection((prev) => ({ ...prev, probe: 1 }));
     }
   };
 
@@ -199,19 +205,32 @@ export function FleetMenu() {
               value={t('fleet.combatOdds', { player: preview.playerPower, hostile: preview.hostilePower })}
               tone={preview.playerPower >= preview.hostilePower && preview.playerPower > 0 ? 'good' : 'warn'}
             />
+          ) : mission === 'spy' ? (
+            <StatRow
+              label={t('fleet.intelScoreLabel')}
+              value={t('fleet.intelScore', { score: preview.intelScore ?? 0 })}
+              tone={
+                (preview.intelScore ?? 0) >= 67 ? 'good' : (preview.intelScore ?? 0) >= 34 ? undefined : 'warn'
+              }
+            />
           ) : (
             <StatRow label={t('fleet.cargo')} value={preview.cargoCapacity} />
           )}
-          <div className="flex items-center justify-between gap-2 py-0.5 text-xs">
-            <span className="text-slate-400">{t('fleet.expected')}</span>
-            {hasAnyResources(preview.expectedYield) ? (
-              <CostList cost={preview.expectedYield} />
-            ) : (
-              <span className="text-slate-500">—</span>
-            )}
-          </div>
+          {mission !== 'spy' && (
+            <div className="flex items-center justify-between gap-2 py-0.5 text-xs">
+              <span className="text-slate-400">{t('fleet.expected')}</span>
+              {hasAnyResources(preview.expectedYield) ? (
+                <CostList cost={preview.expectedYield} />
+              ) : (
+                <span className="text-slate-500">—</span>
+              )}
+            </div>
+          )}
           {mission === 'harvest' && preview.blockaded && (
             <p className="mt-1 text-[10px] leading-snug text-accent-amber">{t('fleet.blockadeWarning')}</p>
+          )}
+          {mission === 'spy' && (
+            <p className="mt-1 text-[10px] leading-snug text-accent-cyan">{t('fleet.spyNote')}</p>
           )}
           {mission === 'colonize' && (
             <p className="mt-1 text-[10px] leading-snug text-accent-green">{t('fleet.colonizeNote')}</p>

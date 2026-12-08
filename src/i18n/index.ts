@@ -1,8 +1,9 @@
 import { en, type TranslationKey, type TranslationTable } from './en.ts';
+import { de as deTable } from './de.ts';
 
 export type { TranslationKey } from './en.ts';
 
-const locales: Record<string, TranslationTable> = { en };
+const locales: Record<string, TranslationTable> = { en, de: deTable };
 let activeLocale: TranslationTable = en;
 
 export function setLocale(locale: string): void {

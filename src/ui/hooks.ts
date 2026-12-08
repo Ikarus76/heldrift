@@ -38,6 +38,9 @@ export function useHotkeys(): void {
         case 'f':
           ui.togglePanel('fleets');
           break;
+        case 'i':
+          ui.togglePanel('intel');
+          break;
       }
     };
     window.addEventListener('keydown', onKeyDown);

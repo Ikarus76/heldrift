@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
-  MAX_SHIPS_PER_ORDER,
   SHIPS,
   SHIP_TYPES,
   createShipCounts,
   getAttackMultiplier,
   getHullShieldMultiplier,
+  getMaxShipsPerOrder,
   getShipJobProgress,
   getShipOrderBlocker,
   getShipOrderCost,
@@ -109,6 +109,7 @@ export function ShipyardPanel() {
               <div>
                 <StatRow label={t('stat.speed')} value={t('units.speed', { value: (ship.speed * spdMult).toFixed(1) })} />
                 <StatRow label={t('stat.cargo')} value={ship.cargoCapacity} />
+                {ship.intelPower > 0 && <StatRow label={t('stat.intel')} value={ship.intelPower} tone="good" />}
                 <StatRow label={t('stat.attack')} value={Math.round(ship.attack * atkMult)} />
                 <StatRow
                   label={t('stat.shield')}
@@ -116,12 +117,15 @@ export function ShipyardPanel() {
                 />
                 <StatRow label={t('stat.buildTime')} value={formatDuration(ship.buildTime)} />
               </div>
+              {type === 'probe' && (
+                <p className="text-[10px] leading-snug text-accent-cyan/80">{t('shipyard.probeNote')}</p>
+              )}
               <CostList cost={getShipOrderCost(type, count)} available={game.resources} />
               <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                 <Stepper
                   value={count}
                   min={1}
-                  max={MAX_SHIPS_PER_ORDER}
+                  max={getMaxShipsPerOrder(type)}
                   onChange={(value) => setAmounts((prev) => ({ ...prev, [type]: value }))}
                 />
                 <HudButton

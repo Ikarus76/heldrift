@@ -5,6 +5,7 @@ import { useUiStore, type DockPanel } from '../store/uiStore.ts';
 import { BuildMenu } from './panels/BuildMenu.tsx';
 import { ColoniesPanel } from './panels/ColoniesPanel.tsx';
 import { FleetMenu } from './panels/FleetMenu.tsx';
+import { IntelPanel } from './panels/IntelPanel.tsx';
 import { ResearchPanel } from './panels/ResearchPanel.tsx';
 import { ShipyardPanel } from './panels/ShipyardPanel.tsx';
 
@@ -14,6 +15,7 @@ const TABS: { id: DockPanel; label: TranslationKey; hotkey: string }[] = [
   { id: 'research', label: 'dock.research', hotkey: 'R' },
   { id: 'colonies', label: 'dock.colonies', hotkey: 'C' },
   { id: 'fleets', label: 'dock.fleets', hotkey: 'F' },
+  { id: 'intel', label: 'dock.intel', hotkey: 'I' },
 ];
 
 /** Bottom command dock: tab bar plus the active management panel. */
@@ -26,6 +28,7 @@ export function CommandDock() {
     research: useGameStore((s) => (s.game.researchQueue ? 1 : 0)),
     colonies: useGameStore((s) => Object.keys(s.game.colonies).length),
     fleets: useGameStore((s) => s.game.fleets.length),
+    intel: useGameStore((s) => s.game.reports.length),
   };
 
   return (
@@ -35,6 +38,7 @@ export function CommandDock() {
       {activePanel === 'research' && <ResearchPanel />}
       {activePanel === 'colonies' && <ColoniesPanel />}
       {activePanel === 'fleets' && <FleetMenu />}
+      {activePanel === 'intel' && <IntelPanel />}
 
       <nav className="glass-panel pointer-events-auto flex gap-1 self-center p-1">
         {TABS.map((tab) => {
