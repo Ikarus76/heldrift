@@ -361,6 +361,15 @@ export interface GalaxyState {
   unlockedSystems: StarSystemId[];
 }
 
+/** Developer/balancing extras (stage 3.5). Optional per save. */
+export interface SandboxSettings {
+  /**
+   * Simulation time factor applied inside `advance()` (dt only — never
+   * durations or timestamps). Valid values come from SANDBOX_BOOST_STEPS.
+   */
+  multiplier: number;
+}
+
 export interface GameState {
   version: number;
   createdAt: Timestamp;
@@ -368,6 +377,18 @@ export interface GameState {
   lastUpdatedAt: Timestamp;
   simTime: SimSeconds;
   galaxy: GalaxyState;
+  /**
+   * Sandbox boost (developer/balancing mode), absent (= undefined) means OFF.
+   *
+   * Flow/default convention for later `sandbox.*` fields: the field is OPTIONAL
+   * on GameState, so new games simply do not set it (see createInitialState)
+   * and absent always reads as the neutral default (OFF). migrateSave treats a
+   * missing field as OFF and strips malformed values — no save-schema bump or
+   * migration wiring is needed; the SAVE_VERSION stays 4 while the field is
+   * purely additive. Persistence (localStorage + ServerSave) carries it inside
+   * the regular GameState pipeline, never as separate UI-only state.
+   */
+  sandbox?: SandboxSettings;
   resources: ResourceAmounts;
   homeBodyId: BodyId;
   modules: StationModule[];

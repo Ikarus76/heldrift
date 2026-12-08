@@ -344,6 +344,72 @@ assert.ok(
   ) < 1e-5,
   'colony storage deterministic across step sizes',
 );
+// 9. Sandbox boost (stage 3.5): dt-only transform is outcome-equivalent -----
+// Seeded with an active construction job & research job. Advancing a boosted
+// state over WINDOW/multiplier must reproduce EXACTLY the un-boosted result
+// over the full WINDOW (same stamps-based completions, same resources) —
+// identical semantics to raising the playback timeScale.
+const BOOST_WINDOW = 120;
+let sandboxSeed: GameState = {
+  ...createInitialState(0),
+  resources: { alloys: 6000, helium3: 4000, quantumCores: 500, navData: 500 },
+};
+sandboxSeed = expectOk(applyCommand(sandboxSeed, { type: 'buildModule', moduleType: 'quantumLab' }));
+sandboxSeed = expectOk(applyCommand(sandboxSeed, { type: 'startResearch', techId: 'ionDrives' }));
+
+const countLab = (s: GameState) => s.modules.filter((m) => m.type === 'quantumLab').length;
+const sandboxBaseline = advance({ ...sandboxSeed }, BOOST_WINDOW);
+assert.ok(countLab(sandboxBaseline) === 1, 'baseline sandbox-seed lab completed at 1x');
+assert.ok(
+  sandboxBaseline.simTime === BOOST_WINDOW,
+  'baseline advanced exactly BOOST_WINDOW sim seconds',
+);
+
+for (const multiplier of [1, 2, 10] as const) {
+  const boostedOnce = advance(
+    { ...sandboxSeed, sandbox: { multiplier } },
+    BOOST_WINDOW / multiplier,
+  );
+  // Chunked ticks must agree with the single big step (real client ticks at 250 ms).
+  let boostedChunked: GameState = { ...sandboxSeed, sandbox: { multiplier } };
+  const chunks = 12;
+  for (let i = 0; i < chunks; i++) {
+    boostedChunked = advance(boostedChunked, BOOST_WINDOW / (multiplier * chunks));
+  }
+  for (const boosted of [boostedOnce, boostedChunked]) {
+    const label = `sandbox ${multiplier}x`;
+    assert.equal(boosted.simTime, sandboxBaseline.simTime, `${label}: same simTime reached`);
+    assert.equal(
+      countLab(boosted),
+      countLab(sandboxBaseline),
+      `${label}: construction completes identically`,
+    );
+    assert.deepEqual(
+      boosted.research,
+      sandboxBaseline.research,
+      `${label}: research progresses identically`,
+    );
+    assert.deepEqual(boosted.hangar, sandboxBaseline.hangar, `${label}: shipyard completes identically`);
+    assert.deepEqual(
+      boosted.constructionQueue.length,
+      sandboxBaseline.constructionQueue.length,
+      `${label}: queue drained identically`,
+    );
+    for (const type of RESOURCE_TYPES) {
+      assert.ok(
+        Math.abs(boosted.resources[type] - sandboxBaseline.resources[type]) <
+          1e-6 * Math.max(1, Math.abs(sandboxBaseline.resources[type])),
+        `${label}: ${type} accrued identically (boosted=${boosted.resources[type]}, baseline=${sandboxBaseline.resources[type]})`,
+      );
+    }
+  }
+}
+
+// Default OFF: absent sandbox behaves byte-for-byte like the legacy advance().
+const legacy = advance({ ...sandboxSeed }, 60);
+const defaulted = advance({ ...sandboxSeed, sandbox: undefined }, 60);
+assert.deepEqual(defaulted, { ...legacy, sandbox: undefined }, 'absent sandbox == OFF at 1x');
+
 void BODIES;
 
 const report = getProductionReport(state.modules, state.research);

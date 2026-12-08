@@ -77,3 +77,12 @@ export const SALVAGE_RATIO = 0.35;
 export const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
 /** Safety net against runaway event loops in `advance`. */
 export const MAX_EVENTS_PER_ADVANCE = 10_000;
+
+/**
+ * Sandbox boost (developer/balancing mode, stage 3.5): the time factors the UI
+ * cycles through when toggling the sandbox chip. Every factor here scales the
+ * simulation `dt` inside `advance()` only — never durations, schedules or
+ * timestamps — so gameplay runs `n×` faster without any rebalancing of the
+ * base values above. Extend this list (e.g. add 50) and the UI picks it up.
+ */
+export const SANDBOX_BOOST_STEPS = [1, 3, 10] as const;

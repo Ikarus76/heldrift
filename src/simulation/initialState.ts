@@ -1,4 +1,9 @@
-import { INITIAL_RAID_DELAY, SAVE_VERSION, STARTING_RESOURCES } from './constants.ts';
+import {
+  INITIAL_RAID_DELAY,
+  SANDBOX_BOOST_STEPS,
+  SAVE_VERSION,
+  STARTING_RESOURCES,
+} from './constants.ts';
 import { HOME_BODY_ID } from './data/bodies.ts';
 import { HOME_SYSTEM_ID } from './data/systems.ts';
 import { createInitialOutposts } from './data/outposts.ts';
@@ -60,6 +65,25 @@ function normalizeGalaxy(raw: unknown): GameState['galaxy'] {
   return { unlockedSystems: [HOME_SYSTEM_ID] };
 }
 
+/**
+ * Sanitizes the optional sandbox block of a persisted save. Absent => OFF
+ * (undefined, the default flow for sandbox.* fields — see GameState.sandbox).
+ * A present-but-invalid block (wrong types, multiplier outside
+ * SANDBOX_BOOST_STEPS) is stripped instead of trusted, so crafted saves cannot
+ * smuggle arbitrary multipliers into the simulation.
+ */
+function normalizeSandbox(raw: unknown): GameState['sandbox'] {
+  if (!isRecord(raw)) return undefined;
+  const multiplier = raw.multiplier;
+  if (
+    typeof multiplier !== 'number' ||
+    !(SANDBOX_BOOST_STEPS as readonly number[]).includes(multiplier)
+  ) {
+    return undefined;
+  }
+  return { multiplier };
+}
+
 /** Structural sanity check for persisted v4 saves. */
 export function isValidSave(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
@@ -100,7 +124,14 @@ function upgradeSideSummary(side: CombatSideSummary): CombatSideSummary {
 
 /** Validates a persisted save and upgrades v1/v2/v3 saves to the current version (v4). */
 export function migrateSave(value: unknown): GameState | null {
-  if (isValidSave(value)) return value;
+  if (isValidSave(value)) {
+    // Pass-through, except the purely-additive optional sandbox block (absent =
+    // OFF; malformed = stripped). No version bump: sandbox.* fields never need
+    // migration wiring.
+    const saved = value as GameState;
+    if (saved.sandbox === undefined) return saved;
+    return { ...saved, sandbox: normalizeSandbox(saved.sandbox) };
+  }
   if (!isRecord(value)) return null;
 
   // Defensive: a current-version save that merely lost its galaxy field.

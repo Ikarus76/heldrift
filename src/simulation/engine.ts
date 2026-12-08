@@ -5,7 +5,7 @@ import {
   processTradeRouteTick,
 } from './colonies.ts';
 import { maybeLaunchRaid, rebuildOutpost, resolveHostileRaidArrival } from './combat.ts';
-import { MAX_EVENTS_PER_ADVANCE } from './constants.ts';
+import { MAX_EVENTS_PER_ADVANCE, SANDBOX_BOOST_STEPS } from './constants.ts';
 import { completeActiveConstruction, getConstructionEndTime } from './construction.ts';
 import { getProductionReport } from './economy.ts';
 import { handleFleetArrival } from './fleets.ts';
@@ -17,6 +17,43 @@ import { BODY_IDS, type GameState, type SimSeconds } from './types.ts';
 interface ScheduledEvent {
   time: SimSeconds;
   apply: (state: GameState) => GameState;
+}
+
+/**
+ * Sandbox boost (developer/balancing mode, stage 3.5): scales the tick width,
+ * not the clocks.
+ *
+ * WHY dt-ONLY TRANSFORM IS CORRECT — every scheduled thing in the simulation
+ * (construction completion, research, shipyard, fleet legs, convoys, colony
+ * upgrades, raid timers) is anchored to ABSOLUTE simTime stamps that were
+ * written once when the job was created (`startTime + duration`,
+ * `departureTime + leg/speed`, `nextRaidAt`, ...). `advance()` fires those
+ * events purely by comparing `state.simTime` against the stamps, and progress
+ * between them accrues through `accumulateResources(state, dtSim)`.
+ *
+ * Consequently, multiplying ONLY the incoming dt (and never the timestamps,
+ * durations or rates) advances simTime faster and lets every stamp-based job
+ * complete proportionally sooner — semantically IDENTICAL to playing with a
+ * higher timeScale (e.g. 20×). Rewriting `remaining`/`duration` fields instead
+ * would corrupt mid-flight jobs (their start stamps would desynchronize), and
+ * stamp fields must NOT be scaled retroactively. `applyCommand`/galaxy logic is
+ * time-independent and stays untouched.
+ *
+ * Non-positive, non-finite or out-of-range multipliers fall back to 1×
+ * (defensive size guard against crafted/persisted junk).
+ */
+export function sandboxDt(state: GameState, dt: SimSeconds): SimSeconds {
+  const multiplier = state.sandbox?.multiplier;
+  const maxStep = SANDBOX_BOOST_STEPS[SANDBOX_BOOST_STEPS.length - 1];
+  if (
+    typeof multiplier !== 'number' ||
+    !Number.isFinite(multiplier) ||
+    multiplier <= 0 ||
+    multiplier > maxStep
+  ) {
+    return dt;
+  }
+  return dt * multiplier;
 }
 
 /** Earliest pending event across construction, shipyard, research, colonies, convoys, fleets & raids. */
@@ -90,7 +127,12 @@ function accumulateResources(state: GameState, dt: SimSeconds): GameState {
  */
 export function advance(state: GameState, dt: SimSeconds): GameState {
   if (!(dt > 0)) return state;
-  const endTime = state.simTime + dt;
+  // Sandbox boost (optional, default OFF): single central dt transform. Applied
+  // BEFORE any dt-dependent progression; see sandboxDt() for why scaling only
+  // the tick width (never timestamps/durations) is equivalent to a higher
+  // timeScale.
+  const dtSim = sandboxDt(state, dt);
+  const endTime = state.simTime + dtSim;
   let current = state;
 
   for (let i = 0; i < MAX_EVENTS_PER_ADVANCE; i++) {
