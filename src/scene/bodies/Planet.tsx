@@ -68,7 +68,11 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
     <group ref={groupRef}>
       <group rotation={[0, 0, body.axialTilt]}>
         <mesh ref={spinRef} geometry={geometry}>
+          {/* key forces a fresh material when the texture arrives — switching
+              map/vertexColors on a live material needs needsUpdate=true to
+              recompile the shader, which r3f does not do for us. */}
           <meshStandardMaterial
+            key={texture ? 'textured' : 'procedural'}
             map={texture || undefined}
             vertexColors={!texture}
             flatShading={!texture}
