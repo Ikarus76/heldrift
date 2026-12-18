@@ -25,6 +25,16 @@ import { ProgressBar } from '../components/ProgressBar.tsx';
 import { CostList } from '../components/ResourceIcon.tsx';
 import { notifyCommandError } from '../uiHelpers.ts';
 
+/** Higgsfield concept art per ship class (probe/freighter/corvette generated
+ *  2026-12; frigate reuses the corvette silhouette, scout/colonyArk have none
+ *  yet — cards fall back to text-only). */
+const SHIP_ART: Partial<Record<ShipType, string>> = {
+  probe: '/art/ships/probe.webp',
+  freighter: '/art/ships/freighter.webp',
+  corvette: '/art/ships/corvette.webp',
+  frigate: '/art/ships/corvette.webp',
+};
+
 /** Ship production: order ships, watch the slipway queue and the hangar. */
 export function ShipyardPanel() {
   const game = useGameStore((s) => s.game);
@@ -97,6 +107,14 @@ export function ShipyardPanel() {
                 unlocked ? 'border-white/8 bg-white/[0.02]' : 'border-white/5 bg-white/[0.01] opacity-75'
               }`}
             >
+              {SHIP_ART[type] && (
+                <img
+                  src={SHIP_ART[type]}
+                  alt=""
+                  loading="lazy"
+                  className="h-20 w-full rounded-md object-cover object-right opacity-90"
+                />
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold tracking-wider text-slate-100">{shipName(type)}</span>
                 {!unlocked && ship.requiredTech && (
