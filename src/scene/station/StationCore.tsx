@@ -1,126 +1,108 @@
-import { useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import type { Mesh } from 'three';
-import { MATERIALS as M } from './materials.ts'; // glow (MeshBasic) entries only
-import { getHullMaterials } from '../materials/pbrLibrary.ts';
+import { useEffect, useMemo } from 'react';
+import { Color, Mesh, type Object3D } from 'three';
+import { useGLTF } from '@react-three/drei';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { STATION_RING_RADIUS } from './stationLayout.ts';
 
-const HALF_PI = Math.PI / 2;
-const SPOKE_ANGLES = [0, 1, 2, 3].map((i) => Math.PI / 8 + (i * Math.PI) / 2);
-const LIGHT_ANGLES = Array.from({ length: 8 }, (_, i) => Math.PI / 8 + (i * Math.PI) / 4);
-/** Slot angles ± an offset: fins flank every docking anchor optically. */
-const FIN_ANGLES = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4 + 0.16);
-
 /*
- * Stage-5 commit B: optical segmentation. Everything below is decoration laid
- * AROUND the existing silhouette — radii grow by at most paint-layer depth
- * (≤ 0.005), so slot anchors, STATION_RING_RADIUS and getStationWorldPosition
- * semantics are untouched. Glow primitives intentionally stay MeshBasic so
- * they keep feeding bloom.
+ * GLB station core (Tripo image-to-3D from the Higgsfield reference).
+ *
+ * Measured GLB metrics (Box3 at load; probe: scripts/probe-glb.mjs):
+ *   bbox size 1.0 x 0.7796 x 0.6042, pivot bottom-center (min.y = 0)
+ *   140,923 verts / 261,928 tris — below the 300k-tri budget, so NO
+ *   decimation/matze pass is needed for MVP.
+ *   Silhouette: circular docking ring of radius ~0.3021 in the plane
+ *   y ≈ 0.32–0.40 (band centre ~0.36), two narrow docking booms reaching
+ *   radius 0.5 along ±X at ring height, central tower 0..0.78.
+ *
+ * Chosen GLB transform (commit-A spec; stationLayout.ts is untouched — the
+ * GLB is adapted to the slot system, never the reverse):
+ *   scale  = STATION_RING_RADIUS / GLB_RING_RADIUS ≈ 2.0523 (uniform), so the
+ *            GLB ring lands exactly on the old slot radius 0.62.
+ *   offset = [0, -GLB_RING_PLANE_Y * scale, 0] ≈ [0, -0.739, 0], so the ring
+ *            plane sits at y = 0 — exactly where the radial SLOT_TRANSFORMS
+ *            (and the old torus ring) lived. Rotation: none — the GLB ring is
+ *            already a circle in the XZ plane.
+ *   Consequence (documented): the ±X booms reach radius 0.5 * scale ≈ 1.03
+ *   and pass through the 0°/180° slot volumes — modules docked there read as
+ *   mounted on the boom arms, which reads intentional rather than broken.
+ *   Tower after transform: 1.60 total (0.74 below / 0.86 above the ring
+ *   plane) — SHIELD_RADIUS 1.6 still envelops the whole station.
  */
 
-/** One cosmetic fin hugging the outside of the docking ring per slot angle. */
-function RingFin({ angle }: { angle: number }) {
-  const r = STATION_RING_RADIUS;
-  return (
-    <mesh
-      position={[
-        Math.cos(angle) * (r + 0.012),
-        -0.012,
-        -Math.sin(angle) * (r + 0.012),
-      ]}
-      rotation={[0, angle, 0]}
-      material={getHullMaterials('accent-rust')}
-    >
-      <boxGeometry args={[0.018, 0.055, 0.075]} />
-    </mesh>
+/** Ring radius of the GLB in model units (measured from vertex data). */
+const GLB_RING_RADIUS = 0.3021;
+/** Vertical centre of the GLB ring band in model units. */
+const GLB_RING_PLANE_Y = 0.36;
+
+const GLB_SCALE = STATION_RING_RADIUS / GLB_RING_RADIUS;
+const GLB_OFFSET_Y = -GLB_RING_PLANE_Y * GLB_SCALE;
+const GLB_URL = '/models/helios-station.glb';
+
+// drei's useGLTF wires a MeshoptDecoder via three-stdlib when useMeshOpt is
+// true (default). We additionally hand the loader three's own decoder so the
+// EXT_meshopt_compression payload is decoded by the canonical implementation
+// regardless of drei/three-stdlib version drift.
+useGLTF(GLB_URL, true, true, (loader) => {
+  loader.setMeshoptDecoder(MeshoptDecoder);
+});
+useGLTF.preload(GLB_URL);
+
+/** Once-per-mount material/geometry pass over the GLB. */
+function tuneGltf(root: Object3D) {
+  let tris = 0;
+  root.traverse((obj) => {
+    const mesh = obj as Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const index = mesh.geometry.index;
+    const position = mesh.geometry.attributes.position;
+    tris += (index ? index.count : position ? position.count : 0) / 3;
+
+    // The GLB ships one PBR material with no emissive channel, so the cyan
+    // windows render flat. Feed the base-colour map back in as a soft cool
+    // emissive — bright texels (windows, markings) start to glow and feed
+    // bloom. GLB textures themselves stay untouched.
+    const material = mesh.material as {
+      emissive?: Color;
+      emissiveIntensity?: number;
+      emissiveMap?: unknown;
+      map?: unknown;
+    } | undefined;
+    if (material?.emissive && !material.emissiveMap && material.map) {
+      material.emissiveMap = material.map;
+      material.emissive.set(0x9fe8ff);
+      material.emissiveIntensity = 0.45;
+    }
+  });
+  // Polycount report (commit-A spec): watch the 300k-tri budget.
+  console.info(
+    `[helios-station.glb] tris=${Math.round(tris)} scale=${GLB_SCALE.toFixed(4)} ` +
+      `offsetY=${GLB_OFFSET_Y.toFixed(4)} (budget 300k — OK, no decimation)`,
   );
 }
 
-/** Central hub of the station: core column, docking ring, spokes and lights. */
+/** GLB core of the station, normalised into the stationLayout slot system. */
 export function StationCore() {
-  const beaconRef = useRef<Mesh>(null);
-  const P = getHullMaterials;
+  const { scene } = useGLTF(GLB_URL);
+  // Clone once so material tweaks never leak into other users of the asset.
+  const model = useMemo(() => scene.clone(true), [scene]);
 
-  useFrame(({ clock }) => {
-    if (beaconRef.current) beaconRef.current.visible = Math.sin(clock.elapsedTime * 3) > 0.6;
-  });
+  useEffect(() => {
+    tuneGltf(model);
+    return () => {
+      // Free GPU resources when the station unmounts.
+      model.traverse((obj) => {
+        const mesh = obj as Mesh;
+        if (mesh.isMesh) {
+          mesh.geometry.dispose();
+        }
+      });
+    };
+  }, [model]);
 
   return (
-    <group>
-      {/* Core column */}
-      <mesh material={P('hull-light')}>
-        <cylinderGeometry args={[0.18, 0.18, 0.9, 8]} />
-      </mesh>
-      {/* Segmented sleeves — same silhouette, one dark band + window band */}
-      <mesh position={[0, -0.32, 0]} material={P('hull-dark')}>
-        <cylinderGeometry args={[0.184, 0.184, 0.06, 8]} />
-      </mesh>
-      <mesh position={[0, 0.02, 0]} material={P('window-band')}>
-        <cylinderGeometry args={[0.183, 0.183, 0.28, 8]} />
-      </mesh>
-      <mesh position={[0, 0.2, 0]} material={P('hull-dark')}>
-        <cylinderGeometry args={[0.26, 0.26, 0.1, 8]} />
-      </mesh>
-      <mesh position={[0, -0.2, 0]} material={P('hull-dark')}>
-        <cylinderGeometry args={[0.26, 0.26, 0.1, 8]} />
-      </mesh>
-      <mesh position={[0, 0.2, 0]} material={M.glowCyan} scale={[1, 0.15, 1]}>
-        <cylinderGeometry args={[0.265, 0.265, 0.1, 8]} />
-      </mesh>
-
-      {/* Micro-antennae on the top drum (optical garnish, no anchor impact) */}
-      {[0.09, -0.13].map((x, i) => (
-        <group key={`ant-${i}`} position={[x, 0.25, x > 0 ? -0.06 : 0.05]}>
-          <mesh material={P('warm-grey')}>
-            <cylinderGeometry args={[0.004, 0.006, 0.16, 5]} />
-          </mesh>
-          <mesh position={[0, 0.09, 0]} material={M.glowAmber}>
-            <octahedronGeometry args={[0.012, 0]} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Docking ring */}
-      <mesh rotation={[HALF_PI, 0, 0]} material={P('hull-light')}>
-        <torusGeometry args={[STATION_RING_RADIUS, 0.03, 4, 32]} />
-      </mesh>
-      {/* Inner companion rail — reads as segmented track under the slots */}
-      <mesh rotation={[HALF_PI, 0, 0]} material={P('hull-dark')}>
-        <torusGeometry args={[STATION_RING_RADIUS - 0.05, 0.011, 3, 40]} />
-      </mesh>
-      {FIN_ANGLES.map((angle) => (
-        <RingFin key={angle} angle={angle} />
-      ))}
-
-      {SPOKE_ANGLES.map((angle) => (
-        <mesh
-          key={angle}
-          position={[Math.cos(angle) * 0.4, 0, -Math.sin(angle) * 0.4]}
-          rotation={[0, angle, 0]}
-          material={P('hull-dark')}
-        >
-          <boxGeometry args={[0.44, 0.03, 0.03]} />
-        </mesh>
-      ))}
-
-      {LIGHT_ANGLES.map((angle) => (
-        <mesh
-          key={angle}
-          position={[Math.cos(angle) * STATION_RING_RADIUS, 0.04, -Math.sin(angle) * STATION_RING_RADIUS]}
-          material={M.glowAmber}
-        >
-          <boxGeometry args={[0.025, 0.025, 0.025]} />
-        </mesh>
-      ))}
-
-      <mesh
-        ref={beaconRef}
-        position={[Math.cos(Math.PI / 8) * STATION_RING_RADIUS, 0.09, -Math.sin(Math.PI / 8) * STATION_RING_RADIUS]}
-        material={M.glowRed}
-      >
-        <octahedronGeometry args={[0.03, 0]} />
-      </mesh>
+    <group position={[0, GLB_OFFSET_Y, 0]} scale={GLB_SCALE}>
+      <primitive object={model} />
     </group>
   );
 }
