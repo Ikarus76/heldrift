@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AdditiveBlending, BackSide, DoubleSide, type Group, type Mesh } from 'three';
+import type * as THREE from 'three';
 import { BODIES, getBodyPosition, isOutpostActive, type BodyId } from '../../simulation/index.ts';
 import { useGameStore } from '../../store/gameStore.ts';
 import { getRenderSimTime } from '../../store/simClock.ts';
@@ -8,6 +9,7 @@ import { useUiStore } from '../../store/uiStore.ts';
 import { bodyName } from '../../i18n/names.ts';
 import { BODY_VISUALS } from '../bodyVisuals.ts';
 import { createPlanetGeometry } from '../utils/planetGeometry.ts';
+import { loadPlanetTexture } from '../utils/textureLoader.ts';
 import { ColonyRing } from './ColonyRing.tsx';
 import { OutpostRing } from './OutpostRing.tsx';
 import { SelectionMarker } from './SelectionMarker.tsx';
@@ -21,6 +23,12 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
   const visual = BODY_VISUALS[bodyId];
   const groupRef = useRef<Group>(null);
   const spinRef = useRef<Mesh>(null);
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+
+  // Load texture when component mounts
+  useEffect(() => {
+    loadPlanetTexture(bodyId).then(setTexture);
+  }, [bodyId]);
 
   const geometry = useMemo(() => createPlanetGeometry(body.radius, visual.surface), [body.radius, visual.surface]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -61,8 +69,9 @@ export function Planet({ bodyId }: { bodyId: BodyId }) {
       <group rotation={[0, 0, body.axialTilt]}>
         <mesh ref={spinRef} geometry={geometry}>
           <meshStandardMaterial
-            vertexColors
-            flatShading
+            map={texture || undefined}
+            vertexColors={!texture}
+            flatShading={!texture}
             roughness={0.85}
             metalness={0.05}
             emissive={visual.emissive ?? '#000000'}
