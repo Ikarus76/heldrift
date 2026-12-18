@@ -25,14 +25,14 @@ import { ProgressBar } from '../components/ProgressBar.tsx';
 import { CostList } from '../components/ResourceIcon.tsx';
 import { notifyCommandError } from '../uiHelpers.ts';
 
-/** Higgsfield concept art per ship class (probe/freighter/corvette generated
- *  2026-12; frigate reuses the corvette silhouette, scout/colonyArk have none
- *  yet — cards fall back to text-only). */
+/** Higgsfield concept art per ship class (generated 2026-12; scout has none
+ *  yet — its card falls back to text-only). */
 const SHIP_ART: Partial<Record<ShipType, string>> = {
   probe: '/art/ships/probe.webp',
   freighter: '/art/ships/freighter.webp',
   corvette: '/art/ships/corvette.webp',
-  frigate: '/art/ships/corvette.webp',
+  frigate: '/art/ships/frigate.webp',
+  colonyShip: '/art/ships/colonyArk.webp',
 };
 
 /** Ship production: order ships, watch the slipway queue and the hangar. */
