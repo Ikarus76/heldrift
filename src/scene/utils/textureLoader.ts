@@ -37,7 +37,7 @@ export function loadPlanetTexture(bodyId: BodyId): Promise<THREE.Texture | null>
   }
   
   // Create a new promise for loading the texture
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, _reject) => {
     const loader = new TextureLoader();
     
     loader.load(
@@ -52,8 +52,8 @@ export function loadPlanetTexture(bodyId: BodyId): Promise<THREE.Texture | null>
         resolve(texture);
       },
       undefined, // onProgress callback
-      (error) => {
-        console.warn(`Failed to load texture ${texturePath}:`, error);
+      (_error) => {
+        console.warn(`Failed to load texture ${texturePath}`);
         resolve(null); // Resolve with null to allow fallback to procedural visuals
       }
     );
