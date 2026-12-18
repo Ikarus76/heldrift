@@ -4,6 +4,17 @@ import { type Group, type MeshBasicMaterial } from 'three';
 import { GLOW } from '../colors.ts';
 import { createFresnelSkin } from '../materials/fresnelMaterial.ts';
 import { SHIELD_RADIUS } from './stationLayout.ts';
+import { STATION_ENVELOPE_RADIUS } from './stationVisual.ts';
+
+/*
+ * Commit B — GLB alignment: the station grew to the Tripo GLB silhouette
+ * (tower 1.60 tall, ring 0.62, module tips ~1.34 out). The bubble radius is
+ * now the larger of the frozen SHIELD_RADIUS and the measured station
+ * envelope (see stationVisual.ts) so it wraps the WHOLE station, not just
+ * the old primitive core. Both currently resolve to SHIELD_RADIUS = 1.6 —
+ * kept as an explicit max() so future GLB/metric changes re-derive safely.
+ */
+const BUBBLE_RADIUS = Math.max(SHIELD_RADIUS, STATION_ENVELOPE_RADIUS);
 
 /**
  * Energy shield around the station (visible once a Shield Generator is
@@ -29,7 +40,7 @@ export function ShieldBubble() {
   return (
     <group ref={groupRef}>
       <mesh raycast={() => null}>
-        <icosahedronGeometry args={[SHIELD_RADIUS, 1]} />
+        <icosahedronGeometry args={[BUBBLE_RADIUS, 1]} />
         <meshBasicMaterial
           ref={wireRef}
           color={GLOW.cyanSoft}
@@ -41,7 +52,7 @@ export function ShieldBubble() {
         />
       </mesh>
       <mesh raycast={() => null} material={skinMaterial.current}>
-        <icosahedronGeometry args={[SHIELD_RADIUS * 0.99, 2]} />
+        <icosahedronGeometry args={[BUBBLE_RADIUS * 0.99, 2]} />
       </mesh>
     </group>
   );

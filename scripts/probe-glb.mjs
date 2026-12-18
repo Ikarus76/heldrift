@@ -1,4 +1,4 @@
-// Probe 3: what is out at r>0.4 in the ring band — prongs or a full ring?
+// Probe 4: ring tube inner/outer radius + tower max radius, in GLB units.
 import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -13,26 +13,25 @@ const gltf = await new Promise((res, rej) => loader.parse(ab, '', res, rej));
 let attr;
 gltf.scene.traverse((o) => { if (o.isMesh) attr = o.geometry.attributes.position; });
 const v = new Vector3();
-let count = 0;
-let xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+let rmin = 1e9, rmax = 0, towerR = 0;
 for (let i = 0; i < attr.count; i++) {
   v.fromBufferAttribute(attr, i);
-  if (v.y < 0.3 || v.y > 0.42) continue;
-  if (Math.hypot(v.x, v.z) < 0.4) continue;
-  count++;
-  xmin = Math.min(xmin, v.x); xmax = Math.max(xmax, v.x);
-  ymin = Math.min(ymin, v.y); ymax = Math.max(ymax, v.y);
-  zmin = Math.min(zmin, v.z); zmax = Math.max(zmax, v.z);
+  const r = Math.hypot(v.x, v.z);
+  if (v.y > 0.33 && v.y < 0.39 && r < 0.4) {
+    rmin = Math.min(rmin, r);
+    rmax = Math.max(rmax, r);
+  }
+  if (v.y > 0.42) towerR = Math.max(towerR, r);
 }
-console.log('verts with r>0.4 in band y0.3-0.42:', count);
-console.log('x', xmin.toFixed(3), xmax.toFixed(3), 'y', ymin.toFixed(3), ymax.toFixed(3), 'z', zmin.toFixed(3), zmax.toFixed(3));
-// histogram over y for those verts
+console.log('ring tube (y0.33-0.39, r<0.4): rmin', rmin.toFixed(4), 'rmax', rmax.toFixed(4));
+console.log('tower above ring: maxR', towerR.toFixed(4));
 const hist = {};
 for (let i = 0; i < attr.count; i++) {
   v.fromBufferAttribute(attr, i);
-  if (v.y < 0.3 || v.y > 0.42) continue;
-  if (Math.hypot(v.x, v.z) < 0.4) continue;
-  const k = (Math.round(v.y * 40) / 40).toFixed(2);
-  hist[k] = (hist[k] ?? 0) + 1;
+  const r = Math.hypot(v.x, v.z);
+  if (v.y > 0.33 && v.y < 0.39) {
+    const k = (Math.round(r * 25) / 25).toFixed(2);
+    hist[k] = (hist[k] ?? 0) + 1;
+  }
 }
-console.log(hist);
+console.log('r-histogram in ring band:', hist);

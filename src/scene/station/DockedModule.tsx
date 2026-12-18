@@ -4,6 +4,7 @@ import type { Group } from 'three';
 import type { StationModule } from '../../simulation/index.ts';
 import { MODULE_MESHES } from './modules/index.ts';
 import { SLOT_TRANSFORMS } from './stationLayout.ts';
+import { MODULE_SCALE_FACTOR, MODULE_WALL_OFFSET } from './stationVisual.ts';
 
 const MOUNT_DURATION = 0.9;
 
@@ -41,9 +42,19 @@ export function DockedModule({ module }: { module: StationModule }) {
 
   return (
     <group position={transform.position} rotation={transform.rotation} scale={transform.scale}>
-      <MountAnimation>
-        <ModuleMesh />
-      </MountAnimation>
+      {/*
+       * Commit B — GLB alignment: modules were authored against the old
+       * primitive core; MODULE_SCALE_FACTOR (from the GLB bounding box, see
+       * stationVisual.ts) keeps every module body smaller than the GLB tower
+       * drum, and MODULE_WALL_OFFSET shifts the whole module outward along
+       * its slot (+x) direction past the GLB ring lip so nothing clips.
+       * Slot transforms themselves stay frozen in stationLayout.ts.
+       */}
+      <group position={[MODULE_WALL_OFFSET, 0, 0]} scale={MODULE_SCALE_FACTOR}>
+        <MountAnimation>
+          <ModuleMesh />
+        </MountAnimation>
+      </group>
     </group>
   );
 }

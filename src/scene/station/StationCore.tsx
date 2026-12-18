@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Color, Mesh, type Object3D } from 'three';
 import { useGLTF } from '@react-three/drei';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { STATION_RING_RADIUS } from './stationLayout.ts';
+import { GLB_OFFSET_Y, GLB_SCALE } from './stationVisual.ts';
 
 /*
  * GLB station core (Tripo image-to-3D from the Higgsfield reference).
@@ -30,13 +30,6 @@ import { STATION_RING_RADIUS } from './stationLayout.ts';
  *   plane) — SHIELD_RADIUS 1.6 still envelops the whole station.
  */
 
-/** Ring radius of the GLB in model units (measured from vertex data). */
-const GLB_RING_RADIUS = 0.3021;
-/** Vertical centre of the GLB ring band in model units. */
-const GLB_RING_PLANE_Y = 0.36;
-
-const GLB_SCALE = STATION_RING_RADIUS / GLB_RING_RADIUS;
-const GLB_OFFSET_Y = -GLB_RING_PLANE_Y * GLB_SCALE;
 const GLB_URL = '/models/helios-station.glb';
 
 // drei's useGLTF wires a MeshoptDecoder via three-stdlib when useMeshOpt is
