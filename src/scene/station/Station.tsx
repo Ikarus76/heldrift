@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Vector3, type Group, type Mesh } from 'three';
 import { useGameStore } from '../../store/gameStore.ts';
@@ -59,7 +59,11 @@ export function Station() {
     <group ref={groupRef}>
       <StationKeyLight homeBodyId={homeBodyId} />
       <group ref={spinRef} rotation-x={0.12}>
-        <StationCore />
+        {/* useGLTF suspends while the 3.4 MB GLB streams in — without this
+            boundary the whole R3F tree unmounts (blank screen). */}
+        <Suspense fallback={null}>
+          <StationCore />
+        </Suspense>
         {modules.map((module) => (
           <DockedModule key={module.id} module={module} />
         ))}

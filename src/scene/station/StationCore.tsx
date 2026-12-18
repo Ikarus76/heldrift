@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from 'react';
-import { Color, Mesh, type Object3D } from 'three';
-import { useGLTF } from '@react-three/drei';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Color, type Mesh, type Object3D } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLB_OFFSET_Y, GLB_SCALE } from './stationVisual.ts';
 
@@ -15,8 +15,8 @@ import { GLB_OFFSET_Y, GLB_SCALE } from './stationVisual.ts';
  *   y ≈ 0.32–0.40 (band centre ~0.36), two narrow docking booms reaching
  *   radius 0.5 along ±X at ring height, central tower 0..0.78.
  *
- * Chosen GLB transform (commit-A spec; stationLayout.ts is untouched — the
- * GLB is adapted to the slot system, never the reverse):
+ * Chosen GLB transform (stationLayout.ts is untouched — the GLB is adapted
+ * to the slot system, never the reverse):
  *   scale  = STATION_RING_RADIUS / GLB_RING_RADIUS ≈ 2.0523 (uniform), so the
  *            GLB ring lands exactly on the old slot radius 0.62.
  *   offset = [0, -GLB_RING_PLANE_Y * scale, 0] ≈ [0, -0.739, 0], so the ring
@@ -32,21 +32,43 @@ import { GLB_OFFSET_Y, GLB_SCALE } from './stationVisual.ts';
 
 const GLB_URL = '/models/helios-station.glb';
 
-// drei's useGLTF wires a MeshoptDecoder via three-stdlib when useMeshOpt is
-// true (default). We additionally hand the loader three's own decoder so the
-// EXT_meshopt_compression payload is decoded by the canonical implementation
-// regardless of drei/three-stdlib version drift.
-useGLTF(GLB_URL, true, true, (loader) => {
-  loader.setMeshoptDecoder(MeshoptDecoder);
-});
-useGLTF.preload(GLB_URL);
+/**
+ * Direct GLTFLoader + three's canonical MeshoptDecoder — deliberately NOT
+ * drei's useGLTF: its suspense-based loader produced an unhandled promise
+ * rejection that unmounted the whole R3F tree (blank screen), while this
+ * exact stack is proven to decode the asset (see /glb-test.html smoke test).
+ * We load imperatively, keep the last good model in state and render nothing
+ * until it arrives (HUD stays alive throughout).
+ */
+let cachedScene: Object3D | null = null;
+let cachedPromise: Promise<Object3D> | null = null;
 
-/** Once-per-mount material/geometry pass over the GLB. */
+function loadStationScene(): Promise<Object3D> {
+  if (cachedScene) return Promise.resolve(cachedScene);
+  cachedPromise ??= new Promise<Object3D>((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
+      GLB_URL,
+      (gltf) => {
+        cachedScene = gltf.scene;
+        resolve(gltf.scene);
+      },
+      undefined,
+      (err) => reject(err instanceof Error ? err : new Error(String(err))),
+    );
+  });
+  return cachedPromise;
+}
+
+/** Once-per-model material/geometry pass over the GLB. */
 function tuneGltf(root: Object3D) {
   let tris = 0;
   root.traverse((obj) => {
     const mesh = obj as Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     const index = mesh.geometry.index;
     const position = mesh.geometry.attributes.position;
     tris += (index ? index.count : position ? position.count : 0) / 3;
@@ -67,7 +89,7 @@ function tuneGltf(root: Object3D) {
       material.emissiveIntensity = 0.45;
     }
   });
-  // Polycount report (commit-A spec): watch the 300k-tri budget.
+  // Polycount report: watch the 300k-tri budget.
   console.info(
     `[helios-station.glb] tris=${Math.round(tris)} scale=${GLB_SCALE.toFixed(4)} ` +
       `offsetY=${GLB_OFFSET_Y.toFixed(4)} (budget 300k — OK, no decimation)`,
@@ -76,26 +98,36 @@ function tuneGltf(root: Object3D) {
 
 /** GLB core of the station, normalised into the stationLayout slot system. */
 export function StationCore() {
-  const { scene } = useGLTF(GLB_URL);
-  // Clone once so material tweaks never leak into other users of the asset.
-  const model = useMemo(() => scene.clone(true), [scene]);
+  const [model, setModel] = useState<Object3D | null>(() => cachedScene);
+  const failedRef = useRef(false);
 
   useEffect(() => {
-    tuneGltf(model);
-    return () => {
-      // Free GPU resources when the station unmounts.
-      model.traverse((obj) => {
-        const mesh = obj as Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-        }
+    let cancelled = false;
+    loadStationScene()
+      .then((scene) => {
+        if (!cancelled) setModel(scene);
+      })
+      .catch((err) => {
+        // Never let an asset failure take down the game — log and continue
+        // without the GLB core (station is invisible, HUD still works).
+        failedRef.current = true;
+        console.error('[helios-station.glb] load failed, rendering without GLB core:', err);
       });
+    return () => {
+      cancelled = true;
     };
-  }, [model]);
+  }, []);
+
+  // Clone once per mount so material tweaks never leak into other users.
+  const instance = useMemo(() => (model ? model.clone(true) : null), [model]);
+
+  useEffect(() => {
+    if (instance) tuneGltf(instance);
+  }, [instance]);
 
   return (
     <group position={[0, GLB_OFFSET_Y, 0]} scale={GLB_SCALE}>
-      <primitive object={model} />
+      {instance && <primitive object={instance} />}
     </group>
   );
 }
