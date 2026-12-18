@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { TranslationKey } from '../i18n/index.ts';
 import { t } from '../i18n/index.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -21,6 +22,22 @@ const TABS: { id: DockPanel; label: TranslationKey; hotkey: string }[] = [
 /** Bottom command dock: tab bar plus the active management panel. */
 export function CommandDock() {
   const activePanel = useUiStore((s) => s.activePanel);
+  const setActivePanel = useUiStore((s) => s.setActivePanel);
+  const dockRef = useRef<HTMLDivElement>(null);
+
+  // Click anywhere outside the dock (e.g. the 3D scene or side panels)
+  // closes the open management panel.
+  useEffect(() => {
+    if (!activePanel) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (dockRef.current && !dockRef.current.contains(event.target as Node)) {
+        setActivePanel(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [activePanel, setActivePanel]);
+
   const togglePanel = useUiStore((s) => s.togglePanel);
   const badges: Record<DockPanel, number> = {
     station: useGameStore((s) => s.game.constructionQueue.length),
@@ -32,7 +49,7 @@ export function CommandDock() {
   };
 
   return (
-    <div className="pointer-events-none flex w-full max-w-[820px] flex-col gap-2 justify-self-center">
+    <div ref={dockRef} className="pointer-events-none flex w-full max-w-[820px] flex-col gap-2 justify-self-center">
       {activePanel === 'station' && <BuildMenu />}
       {activePanel === 'shipyard' && <ShipyardPanel />}
       {activePanel === 'research' && <ResearchPanel />}
