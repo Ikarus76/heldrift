@@ -24,6 +24,16 @@ import { SceneLabel } from '../bodies/SceneLabel.tsx';
 import { EngineTrail } from './EngineTrail.tsx';
 import { ShipModel } from './ShipModel.tsx';
 
+/*
+ * NOTE: hostile fleets deliberately keep rendering through the same
+ * ShipModel path, which now resolves the Tripo GLB models for
+ * probe/freighter/corvette — no hostile-specific primitive overrides were
+ * added. Decision: hostile visuals should stay visually identical to player
+ * fleets (they are the same ship classes), and the GLB loader already has a
+ * graceful primitive fallback, so diverging HostileFleetMarker would only
+ * duplicate model code and risk visual drift.
+ */
+
 const MAX_VISIBLE_SHIPS = 5;
 const SEGMENTS = 40;
 const FORMATION: [number, number, number][] = [

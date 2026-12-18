@@ -1,13 +1,51 @@
-import type { Material } from 'three';
+import { useEffect, useState } from 'react';
+import type { Material, Object3D } from 'three';
 import type { ShipType } from '../../simulation/index.ts';
 import { MATERIALS as M } from '../station/materials.ts';
+import { SHIP_ASSETS, loadShipInstance } from './shipAssets.ts';
 
 /* Ship models face +z (Object3D.lookAt convention). */
 
 const NOSE_FORWARD: [number, number, number] = [Math.PI / 2, 0, 0];
 
+/*
+ * GLB ship instance (probe / freighter / corvette). Renders the cached GLB
+ * clone once loaded; renders `null` (caller falls back to the primitive
+ * model) while loading or on failure. NOTE (framerate sanity): each
+ * instance is a full GLB mesh set — with many fleet markers on screen this
+ * multiplies draw calls and the 300k+ tri assets are re-rasterised every
+ * frame. Fine for MVP; if frametimes suffer later, consider instancing or
+ * a decimated LOD pass — deliberately not forced here.
+ */
+function GlbShipModel({ type }: { type: ShipType }) {
+  const asset = SHIP_ASSETS[type];
+  const [model, setModel] = useState<Object3D | null>(null);
+
+  useEffect(() => {
+    if (!asset) return;
+    let cancelled = false;
+    loadShipInstance(asset.url).then((instance) => {
+      if (!cancelled) setModel(instance);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [asset]);
+
+  if (!asset || !model) return null;
+  return (
+    <group rotation={[0, asset.yaw, 0]} scale={asset.scale} position={[0, asset.offsetY, 0]}>
+      <primitive object={model} />
+    </group>
+  );
+}
+
 export function ShipModel({ type, engineMaterial }: { type: ShipType; engineMaterial: Material }) {
   switch (type) {
+    case 'probe':
+    case 'freighter':
+    case 'corvette':
+      return <GlbShipModel type={type} />;
     case 'scout':
       return (
         <group>
@@ -16,39 +54,6 @@ export function ShipModel({ type, engineMaterial }: { type: ShipType; engineMate
           </mesh>
           <mesh position={[0, 0, -0.3]} material={engineMaterial}>
             <octahedronGeometry args={[0.07, 0]} />
-          </mesh>
-        </group>
-      );
-    case 'freighter':
-      return (
-        <group>
-          <mesh material={M.hullAccent}>
-            <boxGeometry args={[0.3, 0.22, 0.6]} />
-          </mesh>
-          <mesh position={[0, 0.07, 0.34]} material={M.hull}>
-            <boxGeometry args={[0.16, 0.1, 0.12]} />
-          </mesh>
-          {[-0.08, 0.08].map((x) => (
-            <mesh key={x} position={[x, 0, -0.33]} material={engineMaterial}>
-              <octahedronGeometry args={[0.06, 0]} />
-            </mesh>
-          ))}
-        </group>
-      );
-    case 'corvette':
-      return (
-        <group>
-          <mesh scale={[0.6, 0.35, 1.4]} material={M.hullDark}>
-            <octahedronGeometry args={[0.3, 0]} />
-          </mesh>
-          <mesh position={[0, 0, -0.08]} material={M.hull}>
-            <boxGeometry args={[0.7, 0.03, 0.18]} />
-          </mesh>
-          <mesh position={[0, 0, 0.42]} material={M.glowRed}>
-            <octahedronGeometry args={[0.03, 0]} />
-          </mesh>
-          <mesh position={[0, 0, -0.43]} material={engineMaterial}>
-            <octahedronGeometry args={[0.08, 0]} />
           </mesh>
         </group>
       );
@@ -121,27 +126,6 @@ export function ShipModel({ type, engineMaterial }: { type: ShipType; engineMate
               <octahedronGeometry args={[0.075, 0]} />
             </mesh>
           ))}
-        </group>
-      );
-    case 'probe':
-      return (
-        <group>
-          {/* Slender telemetry bus with a forward sensor dish */}
-          <mesh material={M.hull}>
-            <cylinderGeometry args={[0.05, 0.07, 0.42, 6]} />
-          </mesh>
-          <mesh position={[0, 0, 0.26]} material={M.glowCyan}>
-            <coneGeometry args={[0.09, 0.16, 8]} />
-          </mesh>
-          <mesh position={[0, 0.14, -0.06]} rotation={[0.6, 0, 0]} material={M.solarPanel}>
-            <circleGeometry args={[0.11, 3]} />
-          </mesh>
-          <mesh position={[0, -0.14, -0.06]} rotation={[-0.6, 0, 0]} material={M.solarPanel}>
-            <circleGeometry args={[0.11, 3]} />
-          </mesh>
-          <mesh position={[0, 0, -0.26]} material={engineMaterial}>
-            <octahedronGeometry args={[0.05, 0]} />
-          </mesh>
         </group>
       );
   }
