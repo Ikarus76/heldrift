@@ -3,17 +3,20 @@ import type { BodyId } from '../../simulation/index.ts';
 import type * as THREE from 'three';
 
 // Texture mapping based on the requirements
+// NOTE: variant textures (-b/-c) are deliberately assigned to the HELIOS
+// system bodies so the home system shows the most distinct AI looks — the
+// base textures resemble the old procedural palette too closely.
 const TEXTURE_MAP: Partial<Record<BodyId, string>> = {
-  cinder: '/art/planets/lava_eq.jpg',
-  hephaest: '/art/planets/lava-b_eq.jpg',
-  aurora: '/art/planets/terran_eq.jpg',
+  cinder: '/art/planets/lava-b_eq.jpg',
+  hephaest: '/art/planets/lava_eq.jpg',
+  aurora: '/art/planets/terran-c_eq.jpg',
   calyx: '/art/planets/terran-b_eq.jpg',
-  nyx: '/art/planets/ice_eq.jpg',
-  boreas: '/art/planets/ice-b_eq.jpg',
+  nyx: '/art/planets/ice-b_eq.jpg',
+  boreas: '/art/planets/ice_eq.jpg',
   nivalis: '/art/planets/ice-c_eq.jpg',
   tethys: '/art/planets/gasgiant_eq.jpg',
-  phlegethon: '/art/planets/gasgiant-b_eq.jpg',
-  vesper: '/art/planets/gasgiant-c_eq.jpg',
+  phlegethon: '/art/planets/gasgiant-c_eq.jpg',
+  vesper: '/art/planets/gasgiant-b_eq.jpg',
 };
 
 // Cache for loaded textures
