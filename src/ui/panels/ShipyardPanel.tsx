@@ -25,9 +25,9 @@ import { ProgressBar } from '../components/ProgressBar.tsx';
 import { CostList } from '../components/ResourceIcon.tsx';
 import { notifyCommandError } from '../uiHelpers.ts';
 
-/** Higgsfield concept art per ship class (generated 2026-12; scout has none
- *  yet — its card falls back to text-only). */
+/** Higgsfield concept art per ship class (all six classes, generated 2026-12). */
 const SHIP_ART: Partial<Record<ShipType, string>> = {
+  scout: '/art/ships/scout.webp',
   probe: '/art/ships/probe.webp',
   freighter: '/art/ships/freighter.webp',
   corvette: '/art/ships/corvette.webp',
