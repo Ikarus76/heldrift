@@ -43,3 +43,7 @@ back to `localStorage` and reconcile when the server comes back online. Phase 1
   orbital colony hubs (`Lv.1..5`, specializations: *Extraction*, *Telemetry*,
   *Bastion*), and assign dedicated **Freighter Convoys** that automatically fly
   across live 3D orbits to haul extracted resources back to Aurora.
+
+## Credits
+
+3D-Modelle (Station, Probe, Freighter, Corvette) generiert mit Tripo (CC BY 4.0); Konzeptgrafiken generiert mit Higgsfield.
